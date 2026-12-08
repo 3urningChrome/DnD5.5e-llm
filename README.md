@@ -45,9 +45,10 @@ To turn an AI answer into a draft, select a campaign and view, ask a question, t
 and choose **Propose last AI answer**. Review and approve it before it becomes canon. Conflicting edits prevent approval
 or undo rather than silently overwriting changes. Export a campaign backup and import it as a new campaign.
 
-Campaign chats use visible campaign records but not global Memory or Your files, because those have no campaign
-visibility labels. Each campaign question starts a fresh model context; save relevant facts in records for later
-questions. With the rules pack deferred, use a non-campaign chat with permitted imports for source-backed rules lookup.
+Campaign chats use visible campaign records and, when installed, the SRD 5.2.1 library. They exclude other library
+sources, global Memory and Your files because those have no campaign visibility labels. Each campaign question starts
+a fresh model context; save relevant facts in records for later questions. With the rules pack deferred, use a
+non-campaign chat with permitted imports for source-backed rules lookup.
 
 ## Building
 

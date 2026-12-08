@@ -16,6 +16,7 @@ import threading
 import time
 import urllib.error
 import zipfile
+from unittest.mock import patch
 
 TMP = tempfile.mkdtemp(prefix="setup-test-")
 os.environ.update(SURVIVAL_LLM_APP_DIR=os.path.join(TMP, "settings"), SURVIVAL_LLM_FILES=os.path.join(TMP, "files"),
@@ -42,6 +43,32 @@ def wait_for(test, seconds=10):
         time.sleep(0.05)
     return False
 
+
+# ---------- catalog discovery and validation ----------
+pack = {"id": "dnd-2024", "label": "D&D SRD", "gb": 0.1, "version": "2026-12-08",
+        "parts": [{"url": "https://example.test/library.zip.000", "bytes": 123, "sha256": "a" * 64}]}
+check("valid SRD catalog accepted", server.valid_packs([pack]))
+for bad in (
+    {**pack, "id": "../outside"},
+    {**pack, "parts": []},
+    {**pack, "parts": [{**pack["parts"][0], "sha256": "invalid"}]},
+    {**pack, "parts": [{**pack["parts"][0], "bytes": 0}]},
+    {**pack, "parts": [{**pack["parts"][0], "url": "file:///local"}]},
+):
+    check("invalid catalog entry rejected", not server.valid_packs([bad]))
+catalog = {"packs": None, "failed_at": 0.0, "error": None}
+with patch.object(server, "manifest", catalog), \
+     patch.object(server, "fetch_json", side_effect=[{"packs": []}, {"packs": [pack]}]):
+    check("empty catalog is unavailable", server.library_packs() == [] and catalog["error"] == "unavailable")
+    catalog["failed_at"] = 0
+    check("empty catalog can be refreshed", server.library_packs() == [pack] and catalog["error"] is None)
+with patch.object(server, "manifest", catalog), \
+     patch.object(server, "updates", {"data": None, "checked": 0.0, "error": None}), \
+     patch.object(server, "UPDATES_URL", "https://example.test/update.json"), \
+     patch.object(server, "fetch_json", side_effect=[{"version": "0.1"}, {"packs": []}]):
+    server.check_updates(force=True)
+    check("update check clears an unpublished catalog without caching it forever",
+          catalog["packs"] is None and catalog["error"] == "unavailable")
 
 # ---------- how a stopped download is explained, and whether trying again can help ----------
 cases = [

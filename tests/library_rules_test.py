@@ -1,8 +1,13 @@
 """Focused tests for official SRD discovery, edition metadata, and source-neutral ranking."""
 import os
+import json
+import shutil
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +20,7 @@ def memory_library(source_rows):
     db = sqlite3.connect(":memory:")
     db.executescript("""
         CREATE TABLE sources(id INTEGER PRIMARY KEY, key TEXT, label TEXT, topic TEXT, done INTEGER,
-                             edition TEXT, source_type TEXT, license TEXT, source_sha256 TEXT);
+                             edition TEXT, source_type TEXT, license TEXT, source_sha256 TEXT, docs INTEGER DEFAULT 1);
         CREATE TABLE files(id INTEGER PRIMARY KEY, path TEXT);
         CREATE TABLE docs(id INTEGER PRIMARY KEY, source_id INTEGER, title TEXT, url TEXT, file_id INTEGER,
                           offset INTEGER, length INTEGER);
@@ -25,7 +30,8 @@ def memory_library(source_rows):
     bodies = {}
     for source_id, (key, label, edition, source_type, license_text, body) in enumerate(source_rows, 1):
         digest = "a" * 64 if edition == "SRD 5.2.1" else ""
-        db.execute("INSERT INTO sources VALUES(?,?,?,?,1,?,?,?,?)",
+        db.execute("INSERT INTO sources(id,key,label,topic,done,edition,source_type,license,source_sha256) "
+                   "VALUES(?,?,?,?,1,?,?,?,?)",
                    (source_id, key, label, "rules", edition, source_type, license_text, digest))
         file_id = source_id
         db.execute("INSERT INTO files VALUES(?,?)", (file_id, f"{source_id}.md"))
@@ -107,6 +113,94 @@ class RulesLibraryTests(unittest.TestCase):
         result = lib.search("treatment")[0]
         self.assertFalse(result["official"])
         self.assertFalse(result["official_2024"])
+
+    def test_campaign_rules_view_excludes_other_sources_from_search_and_reads(self):
+        lib = memory_library([
+            ("dnd-srd-2024", "Official SRD", "SRD 5.2.1", "official_rules", "CC BY 4.0", "Treatment alpha."),
+            ("other", "Other source", "", "", "", "Treatment bravo."),
+        ])
+        rules = search.OfficialRulesLibrary.open(lib)
+        self.assertEqual(rules.stats(), (1, 1))
+        self.assertEqual(rules.labels(), ["Official SRD"])
+        self.assertEqual([hit["id"] for hit in rules.search("treatment")], [1])
+        self.assertEqual(rules.read(1)["source"], "Official SRD")
+        self.assertIsNone(rules.read(2))
+        self.assertIsNone(rules.document(2))
+
+    def test_campaign_rules_view_rejects_unverified_or_incomplete_srd(self):
+        lib = memory_library([
+            ("dnd-srd-2024", "Unverified SRD", "", "", "", "Treatment alpha."),
+        ])
+        self.assertIsNone(search.OfficialRulesLibrary.open(lib))
+        lib.db.execute("UPDATE sources SET edition='SRD 5.2.1', source_type='official_rules', "
+                       "source_sha256=?, done=0", ("a" * 64,))
+        self.assertIsNone(search.OfficialRulesLibrary.open(lib))
+
+    def test_campaign_rules_filter_is_applied_before_search_limit(self):
+        rows = [("dnd-srd-2024", "Official SRD", "SRD 5.2.1", "official_rules",
+                 "CC BY 4.0", "Treatment alpha.")]
+        rows.extend((f"other-{i}", "Other source", "", "", "", "Treatment treatment treatment.")
+                    for i in range(310))
+        rules = search.OfficialRulesLibrary.open(memory_library(rows))
+        self.assertEqual([hit["id"] for hit in rules.search("treatment")], [1])
+
+    def test_packager_rejects_an_empty_srd_index(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = sqlite3.connect(os.path.join(folder, "index.sqlite"))
+            db.executescript("""
+                CREATE TABLE sources(key TEXT, done INTEGER, edition TEXT, source_type TEXT,
+                                     license TEXT, docs INTEGER, source_sha256 TEXT);
+                CREATE TABLE passages(id INTEGER PRIMARY KEY);
+            """)
+            db.execute("INSERT INTO sources VALUES(?,1,?,?,?,?,?)",
+                       ("dnd-srd-2024", "SRD 5.2.1", "official_rules",
+                        "Wizards of the Coast LLC https://creativecommons.org/licenses/by/4.0/", 0, "a" * 64))
+            db.commit()
+            command = [sys.executable, os.path.join(ROOT, "packaging", "make_packs.py"),
+                       "--base-url", "https://example.test/release", "dnd-2024=" + folder]
+            for docs in (0, 1):
+                db.execute("UPDATE sources SET docs=?", (docs,))
+                db.commit()
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("must contain only the completed", result.stderr)
+            db.close()
+
+    def test_packager_keeps_srd_index_text_and_attribution(self):
+        with tempfile.TemporaryDirectory() as repo:
+            scripts = os.path.join(repo, "packaging")
+            folder = os.path.join(repo, "library")
+            os.makedirs(scripts)
+            os.makedirs(os.path.join(folder, "text"))
+            shutil.copyfile(os.path.join(ROOT, "packaging", "make_packs.py"),
+                            os.path.join(scripts, "make_packs.py"))
+            with open(os.path.join(repo, "SOURCES.md"), "w", encoding="utf-8") as f:
+                f.write("SRD attribution")
+            with open(os.path.join(folder, "text", "rules.md"), "w", encoding="utf-8") as f:
+                f.write("Rules text")
+            with sqlite3.connect(os.path.join(folder, "index.sqlite")) as db:
+                db.executescript("""
+                    CREATE TABLE sources(key TEXT, done INTEGER, edition TEXT, source_type TEXT,
+                                         license TEXT, docs INTEGER, source_sha256 TEXT);
+                    CREATE TABLE passages(id INTEGER PRIMARY KEY);
+                    INSERT INTO passages VALUES(1);
+                """)
+                db.execute("INSERT INTO sources VALUES(?,1,?,?,?,?,?)",
+                           ("dnd-srd-2024", "SRD 5.2.1", "official_rules",
+                            "Wizards of the Coast LLC https://creativecommons.org/licenses/by/4.0/", 1, "a" * 64))
+            command = [sys.executable, os.path.join(scripts, "make_packs.py"), "--version", "2026-12-08",
+                       "--base-url", "https://example.test/release", "dnd-2024=" + folder]
+            subprocess.run(command, check=True, capture_output=True, text=True)
+            out = os.path.join(repo, "dist", "packs")
+            with open(os.path.join(out, "library-packs.json"), encoding="utf-8") as f:
+                manifest = json.load(f)
+            self.assertEqual(manifest["packs"][0]["id"], "dnd-2024")
+            self.assertGreater(manifest["packs"][0]["gb"], 0)
+            self.assertEqual(manifest["packs"][0]["gb"],
+                             manifest["packs"][0]["parts"][0]["bytes"] / 1e9)
+            with zipfile.ZipFile(os.path.join(out, "library-dnd-2024.zip.000")) as archive:
+                self.assertEqual(set(archive.namelist()), {"SOURCES.md", "index.sqlite", "text/rules.md"})
+                self.assertEqual(archive.read("SOURCES.md"), b"SRD attribution")
 
     def test_app_dir_override_is_preserved(self):
         with patch.dict(os.environ, {"SURVIVAL_LLM_APP_DIR": "/custom/app-data"}):

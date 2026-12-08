@@ -104,7 +104,8 @@ DISK_MARGIN_GB = 5  # keep this much free after a download
 # (packaging/make_packs.py writes it): {"packs": [{"id", "label", "gb", "parts": [{"url", "bytes", "sha256"}]}]}.
 # Packs are zips of index.sqlite + text/, split into parts because GitHub caps release files at 2 GB.
 # It lives on the project's web page (not "latest release"), so app releases and library releases stay independent.
-MANIFEST_URL = os.environ.get("DND_LLM_MANIFEST") or os.environ.get("SURVIVAL_LLM_MANIFEST")
+MANIFEST_URL = (os.environ.get("DND_LLM_MANIFEST") or os.environ.get("SURVIVAL_LLM_MANIFEST")
+                or "https://raw.githubusercontent.com/3urningChrome/DnD5.5e-llm/main/docs/library-packs.json")
 
 if os.environ.get("SURVIVAL_LLM_APP_DIR"):  # another settings folder, such as the dev copy's (bin/dev)
     APP_DIR = os.environ["SURVIVAL_LLM_APP_DIR"]
@@ -297,7 +298,8 @@ def refresh_prompts():
     from the next question. (Notes the AI saves itself don't do this: it knows them already, and changing the start
     of a chat makes the model read the whole chat again.)"""
     for conv in list(conversations.values()):
-        if conv.get("messages") and conv.get("model"):
+        scope = conv.get("scope")
+        if conv.get("messages") and conv.get("model") and (not scope or not scope[0]):
             conv["messages"][0]["content"] = prompt_for(model_caps(conv["model"]))
 
 
@@ -470,6 +472,9 @@ def library_packs():
             packs = fetch_json(MANIFEST_URL).get("packs", [])
             if not valid_packs(packs):
                 raise ValueError("library-packs.json")
+            if not packs:
+                manifest.update(failed_at=time.time(), error="unavailable")
+                return []
             manifest.update(packs=packs, error=None)
         except (urllib.error.HTTPError, ValueError, AttributeError):  # the site answered, but without a usable list
             manifest.update(failed_at=time.time(), error="unavailable")
@@ -1344,11 +1349,16 @@ def valid_update(data):
 
 def valid_packs(packs):
     return isinstance(packs, list) and all(
-        isinstance(p, dict) and isinstance(p.get("id"), str) and isinstance(p.get("label"), str)
-        and isinstance(p.get("gb"), (int, float)) and isinstance(p.get("version", ""), str)
-        and isinstance(p.get("install_bytes", 0), int)
-        and isinstance(p.get("parts"), list) and all(isinstance(x, dict) and isinstance(x.get("bytes"), int)
-                                                     and isinstance(x.get("url"), str) for x in p["parts"])
+        isinstance(p, dict) and isinstance(p.get("id"), str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]*", p["id"])
+        and isinstance(p.get("label"), str) and isinstance(p.get("gb"), (int, float))
+        and 0 <= p["gb"] <= 1_000_000 and math.isfinite(p["gb"]) and isinstance(p.get("version", ""), str)
+        and isinstance(p.get("install_bytes", 0), int) and p.get("install_bytes", 0) >= 0
+        and isinstance(p.get("parts"), list) and bool(p["parts"])
+        and all(isinstance(x, dict) and isinstance(x.get("bytes"), int) and x["bytes"] > 0
+                and isinstance(x.get("url"), str)
+                and re.fullmatch(r"(https://|http://127\.0\.0\.1:)\S+", x["url"])
+                and isinstance(x.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", x["sha256"])
+                for x in p["parts"])
         for p in packs)
 
 
@@ -1372,7 +1382,10 @@ def check_updates(force=False):
         if MANIFEST_URL:
             packs = fetch_json(MANIFEST_URL)
             if isinstance(packs, dict) and valid_packs(packs.get("packs")):
-                manifest.update(packs=packs["packs"], error=None)
+                if packs["packs"]:
+                    manifest.update(packs=packs["packs"], error=None)
+                else:
+                    manifest.update(packs=None, failed_at=time.time(), error="unavailable")
     except urllib.error.HTTPError:  # the site answered, but without the file
         updates["error"] = "unavailable"
     except OSError:
@@ -2097,8 +2110,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc)})
             except (OSError, sqlite3.Error) as exc:
                 return self._send(500, {"error": save_failed(exc, "campaign")})
-            # Global personal files and memory have no campaign or visibility labels.
-            lib = myfiles.Combined(lib.main, None) if lib and lib.main else None
+            # Only the SRD is shared with campaigns; other libraries, files and memory lack visibility labels.
+            lib = search.OfficialRulesLibrary.open(lib.main) if lib and lib.main else None
         conv = conversations.setdefault(body.get("conversation") or uuid.uuid4().hex, {"model": None, "run": 0})
         caps = model_caps(model)
         scope = (campaign_id, role)

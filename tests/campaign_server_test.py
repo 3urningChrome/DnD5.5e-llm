@@ -95,6 +95,43 @@ class CampaignServerTests(unittest.TestCase):
                     response.read()
         self.assertEqual(decisions, ["edited query", None])
 
+    def test_campaign_chat_uses_only_restricted_rules_library_and_no_memory(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        main, restricted = object(), object()
+        combined = type("Combined", (), {"main": main, "mine": object()})()
+        calls = []
+
+        def fake_chat(model, lib, messages, **kwargs):
+            calls.append((lib, kwargs["memory"]))
+            yield {"type": "done", "answer": "Done"}
+
+        with patch.object(server, "model_caps", return_value={"tools"}), \
+             patch.object(server, "library", return_value=combined), \
+             patch.object(server.search.OfficialRulesLibrary, "open", return_value=restricted) as open_rules, \
+             patch.object(server, "system_prompt", return_value="Rules prompt"), \
+             patch.object(server, "chat_events", side_effect=fake_chat):
+            for role in ("dm", "player"):
+                with self.request("/api/chat", {"model": "model", "message": "A rules question",
+                                                "campaign_id": campaign, "role": role}) as response:
+                    response.read()
+        self.assertEqual(calls, [(restricted, None), (restricted, None)])
+        self.assertEqual(open_rules.call_count, 2)
+        open_rules.assert_called_with(main)
+
+    def test_prompt_refresh_does_not_replace_campaign_context_with_global_prompt(self):
+        chats = {
+            "campaign": {"model": "model", "scope": ("campaign-id", "player"),
+                         "messages": [{"role": "system", "content": "campaign context"}]},
+            "global": {"model": "model", "scope": (None, None),
+                       "messages": [{"role": "system", "content": "old global prompt"}]},
+        }
+        with patch.object(server, "conversations", chats), \
+             patch.object(server, "model_caps", return_value={"tools"}), \
+             patch.object(server, "prompt_for", return_value="new global prompt"):
+            server.refresh_prompts()
+        self.assertEqual(chats["campaign"]["messages"][0]["content"], "campaign context")
+        self.assertEqual(chats["global"]["messages"][0]["content"], "new global prompt")
+
     def test_player_journal_proposal_review_and_export(self):
         campaign = self.post("/api/campaign/create", {"name": "Journey", "role": "dm"})["id"]
         scope = {"campaign_id": campaign, "role": "player"}

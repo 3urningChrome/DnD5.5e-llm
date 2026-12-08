@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import zipfile
 
-LABELS = {"dnd-2024": "D&D 2024 System Reference Document 5.2.1 (CC BY 4.0)"}
+LABELS = {"dnd-2024": "D&D 2024 SRD: System Reference Document 5.2.1 (CC BY 4.0)"}
 
 args = sys.argv[1:]
 base_url = args[args.index("--base-url") + 1].rstrip("/")
@@ -58,11 +58,13 @@ for pack_id, folder in packs:
         db = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
         rows = db.execute(
             "SELECT key, done, edition, source_type, license, docs, source_sha256 FROM sources").fetchall()
+        passages = db.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
     except sqlite3.OperationalError as exc:
         sys.exit(f"{folder} is not a verified D&D SRD library (missing source metadata): {exc}")
     db.close()
     if (len(rows) != 1 or rows[0][0] != "dnd-srd-2024" or rows[0][1] != 1
             or rows[0][2] != "SRD 5.2.1" or rows[0][3] != "official_rules"
+            or not isinstance(rows[0][5], int) or rows[0][5] < 1 or passages < 1
             or "Wizards of the Coast LLC" not in (rows[0][4] or "")
             or "creativecommons.org/licenses/by/4.0/" not in (rows[0][4] or "")
             or not re.fullmatch(r"[a-f0-9]{64}", rows[0][6] or "")):
@@ -92,8 +94,9 @@ for pack_id, folder in packs:
     os.remove(zip_path)
     gb = sum(p["bytes"] for p in parts) / 1e9
     label = LABELS.get(pack_id, pack_id)
-    manifest["packs"].append({"id": pack_id, "label": f"{label} ({gb:.1f} GB, {articles:,} articles)",
-                              "gb": round(gb, 1), "articles": articles, "version": version,
+    size = f"{gb * 1000:.1f} MB" if gb < 0.1 else f"{gb:.1f} GB"
+    manifest["packs"].append({"id": pack_id, "label": f"{label} ({size}, {articles:,} articles)",
+                              "gb": gb, "articles": articles, "version": version,
                               "install_bytes": install_bytes, "parts": parts, **({"notes": notes} if notes else {})})
     print(f"  {len(parts)} parts, {gb:.2f} GB", flush=True)
 

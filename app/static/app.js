@@ -355,7 +355,11 @@ function progressHTML(job, doing, label) {  // setup and reference-library downl
     <progress max="100" value="${pct}" aria-label="${label}"></progress>
     <p class="meta">${job.total ? `${(job.completed / 1e9).toFixed(1)} of ${(job.total / 1e9).toFixed(1)} GB · ` : ""}Leave the assistant open until it finishes. If it gets interrupted, start it again and it picks up where it left off.</p>`;
 }
-function sizeText(gb) { return `${gb >= 10 ? Math.round(gb) : (+gb).toFixed(1)} GB`; }
+function sizeText(gb) {
+  if (gb < 0.001) return `${Math.ceil(gb * 1e6)} KB`;
+  if (gb < 0.1) return `${(gb * 1000).toFixed(1)} MB`;
+  return `${gb >= 10 ? Math.round(gb) : (+gb).toFixed(1)} GB`;
+}
 function timeText(seconds) {
   let minutes = Math.max(1, Math.round(seconds / 60));
   if (minutes < 2) return "about a minute";
@@ -471,11 +475,11 @@ function chooseView(s) {
       <button class="link" type="button" id="ob-where">Keep it somewhere else</button></p>`;
   }
   return `<div class="ob-hero"><h1>Set up the D&amp;D 2024 Rules Assistant</h1>
-      <p>This setup prepares the local AI; it does not include the official rulebooks, and no downloadable D&amp;D rules
-        pack is currently available in the catalog. For rules answers, import references you are entitled to use and
+      <p>This setup prepares the local AI; it does not include the complete official rulebooks. For rules answers, use
+        the available SRD library or import references you are entitled to use, and
         check cited passages. The 2024 rules are revised fifth-edition rules, distinct from the 2014 rules; verify your
         sources match the edition you intend. Online searches require a provider key and pause for your approval.</p></div>
-    ${part(1, "Local reference library", needs.library ? "The currently available library is not a D&amp;D rules source." : "", lib, !needs.library)}
+    ${part(1, "Local reference library", needs.library ? "The SRD is a limited reference, not the complete rulebooks." : "", lib, !needs.library)}
     ${part(2, "The AI", needs.ai ? "Runs on this computer and writes the answers. Bigger ones know more and make fewer mistakes." : "",
       ai, !needs.ai && !aiUnknown)}
     ${downloadGB || waitEngine ? `<div class="ob-go"><button class="primary big" type="button" id="ob-start"${ready ? "" : " disabled"}>${label}</button>${note}</div>` : ""}`;
@@ -660,7 +664,7 @@ function renderLibrary() {
   let html = lib
     ? `<h3>${lib.pack ? `${esc(packName(lib.pack))} is installed` : "Your library"}</h3>
        <p>${lib.articles.toLocaleString()} articles from ${lib.sources} sources.</p>`
-    : `<h3>No library yet</h3><p>No downloadable D&amp;D rules pack is available. You can import permitted references under Your files.</p>`;
+    : `<h3>No library yet</h3><p>Choose an available rules pack or import permitted references under Your files.</p>`;
   html += `<p class="meta">Kept in <code>${esc(s.library_dir)}</code></p>`;
   if (busyJob(move)) {
     html += progressHTML(move, "Moving the library to the new folder…", "Library move");

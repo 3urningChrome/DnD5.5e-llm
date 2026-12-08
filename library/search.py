@@ -99,7 +99,7 @@ class Library:
     def _read(self, file_id, offset, length):
         return self._read_bytes(file_id, offset, length).decode("utf-8", "replace")
 
-    def search(self, query, topic=None, limit=8, scores=False):
+    def search(self, query, topic=None, limit=8, scores=False, source_id=None):
         """Best passages for a keyword query, at most one per article. scores=True adds each result's ranking
         score (lower is better) and how many of the query's words its passage contains, for merging result lists."""
         words = query_words(query)
@@ -108,9 +108,14 @@ class Library:
         terms = ['"' + w.replace('"', "") + '"' for w in words]
         hits = []
         for joiner in (" ", " OR "):  # all words first; any word if that finds too little
+            source_filter = (" AND rowid IN (SELECT p.id FROM passages p JOIN docs d ON d.id = p.doc_id "
+                             "WHERE d.source_id = ?)") if source_id is not None else ""
+            params = [joiner.join(terms)]
+            if source_id is not None:
+                params.append(source_id)
             hits = self.db.execute(
                 "SELECT rowid, rank FROM fts WHERE fts MATCH ? AND rank MATCH 'bm25(4.0, 1.0)' "
-                "ORDER BY rank LIMIT 300", (joiner.join(terms),)).fetchall()
+                f"{source_filter} ORDER BY rank LIMIT 300", params).fetchall()
             if len(hits) >= 3 or len(words) == 1:
                 break
         if not hits:
@@ -210,6 +215,45 @@ class Library:
         with open(os.path.join(TEXT_DIR, path), "rb") as f:
             f.seek(offset)
             return f.read(length)
+
+
+class OfficialRulesLibrary:
+    """A view of the SRD source with the expected metadata, for campaign chats."""
+
+    def __init__(self, library, source_id, label, docs):
+        self.library, self.source_id, self.label, self.docs = library, source_id, label, docs
+
+    @classmethod
+    def open(cls, library):
+        try:
+            row = library.db.execute(
+                "SELECT id, label, docs, edition, source_type, source_sha256 FROM sources "
+                "WHERE key=? AND done=1 AND docs>0", ("dnd-srd-2024",)).fetchone()
+        except sqlite3.OperationalError:  # Older indexes do not have SRD metadata.
+            return None
+        if not row or not Library._is_official("dnd-srd-2024", *row[3:]):
+            return None
+        return cls(library, row[0], row[1], row[2])
+
+    def stats(self):
+        return self.docs, 1
+
+    def labels(self):
+        return [self.label]
+
+    def search(self, query, topic=None, limit=8):
+        return self.library.search(query, topic=topic, limit=limit, source_id=self.source_id)
+
+    def _contains(self, passage_id):
+        return self.library.db.execute(
+            "SELECT 1 FROM passages p JOIN docs d ON d.id=p.doc_id WHERE p.id=? AND d.source_id=?",
+            (passage_id, self.source_id)).fetchone() is not None
+
+    def read(self, passage_id, max_chars=5000):
+        return self.library.read(passage_id, max_chars) if self._contains(passage_id) else None
+
+    def document(self, passage_id):
+        return self.library.document(passage_id) if self._contains(passage_id) else None
 
 
 def query_words(query):
