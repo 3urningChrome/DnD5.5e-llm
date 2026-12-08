@@ -476,7 +476,7 @@ function chooseView(s) {
   }
   return `<div class="ob-hero"><h1>Set up Survival LLM</h1>
       <p>Survival LLM is an AI that runs on this computer. It answers from an offline library of medical, emergency and
-        how-to articles, and can search online when local sources aren't enough if you add a Tavily API key. Online
+        how-to articles, and can search online when uncertain, when current information is needed, or when asked if you add a Tavily API key. Online
         searches send queries to Tavily. It shows you where each answer came from. Download both once, while you have internet; after
         that it works with none. If you quit halfway, it picks up where it left off the next time you open it.</p></div>
     ${part(1, "The library", needs.library ? "What the AI looks things up in. You can read it yourself, too." : "", lib, !needs.library)}
@@ -1004,17 +1004,17 @@ async function ask(text) {
 
 function showSources(el, ev) {
   el.innerHTML = "";
-  const read = ev.sources || [], seen = ev.seen || [];
+  const read = ev.sources || [], seen = ev.seen || [], webSearches = ev.web_searches || [], webResults = ev.web_results || [];
   if (read.length) {
     el.insertAdjacentHTML("beforeend", `<div class="label">Sources it read · click to open</div>`);
     for (const s of read) el.appendChild(sourceButton(s, "The answer used this part", true));
   } else if (seen.length) {
     el.insertAdjacentHTML("beforeend", `<div class="label">It searched, but didn't open any of these · click to read them</div>`);
     for (const s of seen.slice(0, 5)) el.appendChild(sourceButton(s, "This matched the search", true));
-  } else if (state?.library) {
+  } else if (!webSearches.length && state?.library) {
     el.insertAdjacentHTML("beforeend", `<div class="memory-note">This answer came from what the AI already knows, not the library,
       so there's no source to check. Ask “look that up” to get one.</div>`);
-  } else {
+  } else if (!webSearches.length) {
     el.insertAdjacentHTML("beforeend", `<div class="memory-note">No library installed yet, so this answer came from what the AI
       already knows, with no source to check.</div>`);
   }
@@ -1028,6 +1028,30 @@ function showSources(el, ev) {
     for (const s of rest.slice(0, 15)) wrap.appendChild(sourceButton(s, "This matched the search", false));
     more.appendChild(wrap);
     el.appendChild(more);
+  }
+  if (webSearches.length) {
+    const summary = document.createElement("div");
+    summary.className = "memory-note";
+    const failed = webSearches.filter((search) => search.error);
+    const completed = webSearches.length - failed.length;
+    summary.textContent = webResults.length ? "The AI searched online. These are search results it saw; check them yourself."
+      : completed ? "The AI searched online but found no results."
+      : "The AI tried to search online, but the search failed.";
+    if (failed.length && completed) summary.textContent += " Some online searches failed.";
+    if (failed.length) summary.textContent += ` ${failed.map((search) => search.error).join(" ")}`;
+    el.appendChild(summary);
+    for (const result of webResults) {
+      let url;
+      try { url = new URL(result.url); } catch { continue; }
+      if (!["http:", "https:"].includes(url.protocol)) continue;
+      const link = document.createElement("a");
+      link.className = "chip";
+      link.href = url.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = result.title;
+      el.appendChild(link);
+    }
   }
 }
 

@@ -3,7 +3,7 @@
 A free AI assistant and survival library that runs entirely on your own computer and works with no
 internet. Ask it how to keep food safe in a blackout, treat a burn or purify water: it searches a
 local library of medical, emergency, how-to and encyclopedia articles first, and can search online
-if the local sources aren't enough. It shows you the exact local passages and web links
+when uncertain, when current information is needed, or when asked to search online. It shows you the exact local passages and web links
 used in its answer.
 
 - **Local, with online search.** The AI model and library live on your computer, and the app works with the internet off. Online search is enabled by default, requires a Tavily API key, and sends search queries to Tavily.
@@ -17,7 +17,7 @@ used in its answer.
 
 ## Internet search
 
-The model searches the local library first, then may search the web when local sources aren't enough or the question needs current information. Create a free account at [Tavily](https://app.tavily.com/), then enter its API key using **Online search** in the app. Tavily's free plan offers 1,000 credits per month without a credit card; a basic search uses one credit. Search queries are sent to Tavily. The key is stored locally in the app settings directory; protect your computer account and backups accordingly.
+The model searches the local library first, then may search the web when it is uncertain, the question needs current information, or you explicitly ask it to search online. Create a free account at [Tavily](https://app.tavily.com/), then enter its API key using **Online search** in the app. Tavily's free plan offers 1,000 credits per month without a credit card; a basic search uses one credit. Search queries are sent to Tavily. The key is stored locally in the app settings directory; protect your computer account and backups accordingly.
 
 For terminal use, set `TAVILY_API_KEY` in the environment. This overrides the key saved in the app. To disable web search:
 

@@ -29,7 +29,9 @@ check("web search is enabled by default", web_search.enabled())
 check("default search provider is Tavily", web_search.provider_name() == "tavily")
 prompt = core.system_prompt(None)
 check("prompt offers online search by default when local sources are absent",
-      "search_web" in prompt and "local library lacks enough relevant information" in prompt, prompt)
+      "search_web only if you are uncertain" in prompt
+      and "the question needs current information" in prompt
+      and "do not search online" in prompt, prompt)
 os.environ["ENABLE_WEB_SEARCH"] = "0"
 check("prompt does not claim online search is available when disabled",
       "search_web" not in core.system_prompt(None), core.system_prompt(None))
@@ -130,7 +132,9 @@ check("web search tool is provided to a tool-capable model",
 check("online results are emitted and cited with their links",
       searches == ["official emergency guidance"]
       and any(event["type"] == "web_search" for event in events)
-      and "[Emergency guidance](https://example.test/guidance)" in done["answer"], done)
+      and "[Emergency guidance](https://example.test/guidance)" in done["answer"]
+      and done["web_searches"] == [{"query": "official emergency guidance", "error": None, "result_count": 1}]
+      and done["web_results"] == [{"title": "Emergency guidance", "url": "https://example.test/guidance"}], done)
 
 searches.clear()
 nudge_rounds = []
@@ -182,9 +186,39 @@ def fake_library_stream(model, messages, tools, think, options):
 core._stream = fake_library_stream
 messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "Search online for emergency orders."}]
 events = list(core.chat_events("granite", Library(), messages, caps={"tools"}))
+done = next(event for event in events if event["type"] == "done")
 check("explicit online request is not satisfied by a local search alone",
       any(event.get("type") == "retry" and event.get("why") == "web_search" for event in events)
       and searches == ["current emergency orders"], events)
+check("web-only results do not claim no sources were opened",
+      "none opened" not in done["answer"] and len(done["web_results"]) == 1, done)
+
+for results, error in [([], None), (None, "Provider unavailable")]:
+    tool_lists.clear()
+
+    def failed_or_empty(query):
+        if error:
+            raise RuntimeError(error)
+        return results
+
+    web_search.search_web = failed_or_empty
+    core._stream = fake_stream
+    messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "Current guidance?"}]
+    done = next(event for event in core.chat_events("granite", None, messages, caps={"tools"}) if event["type"] == "done")
+    check("empty or failed online searches remain distinguishable",
+          done["web_searches"] == [{"query": "official emergency guidance", "error": error, "result_count": 0}]
+          and done["web_results"] == [], done)
+
+def confident_answer(model, messages, tools, think, options):
+    yield {"message": {"content": "Water boils at 100 C at standard pressure."}}
+    yield {"done": True}
+
+
+core._stream = confident_answer
+messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "What is water's boiling point?"}]
+done = next(event for event in core.chat_events("granite", None, messages, caps={"tools"}) if event["type"] == "done")
+check("an answer without an online lookup has no online-search outcome",
+      done["web_searches"] == [] and done["web_results"] == [], done)
 
 from app import server  # noqa: E402
 

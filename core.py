@@ -25,7 +25,7 @@ LENGTH_LIMITS = {"normal": 8192, "long": 32768, "none": -1}
 # would otherwise go on until the length limit and never answer. "off" asks it not to reason at all.
 REASONING_LIMITS = {"off": 0, "short": 1000, "medium": 4000, "long": 16000, "none": -1}
 
-BASE_PROMPT = """You are a local assistant running on this computer. When online search is available, use it if the local library does not have enough relevant information. Never call or contact anyone on the person's behalf. The person asking may be dealing with a power outage or another emergency, possibly running on battery."""
+BASE_PROMPT = """You are a local assistant running on this computer. Search online only when you are uncertain of the answer, the question needs current information, or the person explicitly asks you to search online. Never call or contact anyone on the person's behalf. The person asking may be dealing with a power outage or another emergency, possibly running on battery."""
 
 LIBRARY_PROMPT = """
 
@@ -39,7 +39,7 @@ How to answer:
 - Put safety first. Name real dangers (carbon monoxide, fire, electrical hazards, spoiled food, unsafe water, injuries) and say plainly when to call 911.
 - Carbon monoxide kills people in every blackout. Never suggest running a generator, car, grill or camp stove indoors or in a garage, even with the door or windows open, and never heating with a gas oven or stove. Heaters must be made for indoor use, with a working CO alarm. Give no "if you must" exceptions to these.
 - Always answer. When asked for a number nobody has measured (a probability, a risk in micromorts, an amount), estimate it anyway: reason it out from what you know, give a number or a range, and say how confident you are. For risks of dying, look up the library's micromort references and death-rate tables first. Missing data is never a reason to withhold a number. When you really aren't confident, give the number anyway and say so plainly: "This is my best guess, but I really don't know, and you shouldn't trust this answer."
-- When the local library doesn't support an answer well enough, search online if that tool is available. If no useful source turns up, answer from what you know and say when you're uncertain. Never make up facts, especially phone numbers, addresses, local rules and current conditions, which people act on.
+- Search online only if you are uncertain, the answer needs current information, or the person explicitly requests an online search. If no useful source turns up, answer from what you know and say when you're uncertain. Never make up facts, especially phone numbers, addresses, local rules and current conditions, which people act on.
 - Don't add disclaimers like "I'm not a doctor" or "consult a professional"; the app already says AI can make mistakes. Do say when someone needs emergency help now.{sources_rule}
 - Keep answers short to save battery unless asked for more detail."""
 
@@ -69,7 +69,7 @@ TOOLS = [
 ]
 WEB_SEARCH_TOOL = {"type": "function", "function": {
     "name": "search_web",
-    "description": "Search the internet when the local library does not have enough relevant information, or for current information.",
+    "description": "Search the internet only when uncertain, when the question needs current information, or when explicitly asked to search online.",
     "parameters": {"type": "object", "properties": {
         "query": {"type": "string", "description": "A concise search query"},
     }, "required": ["query"]}}}
@@ -133,8 +133,9 @@ def system_prompt(library, tools=True):
     """library: a Library (its sources get listed for the model) or None."""
     has_library = library is not None
     can_search_web = bool(tools and web_search.enabled())
-    online_rule = ("If the local library lacks enough relevant information or the question needs current information, "
-                   "search online with search_web. Treat snippets as leads, and cite the result links you use."
+    online_rule = ("Use search_web only if you are uncertain, the question needs current information, or the person "
+                   "explicitly asks to search online. If you are confident and the answer does not require current "
+                   "information, do not search online. Treat snippets as leads, and cite the result links you use."
                    if can_search_web else "")
     if has_library and tools:
         labels = ", ".join(library.labels()) if hasattr(library, "labels") else "reference articles"
@@ -369,7 +370,7 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
             yield event
     must_search = bool(tools) and bool(ASKED_SEARCH.search(question))  # they explicitly asked it to look something up
     must_search_web = bool(can_call and web_search.enabled() and ASKED_WEB_SEARCH.search(question))
-    web_results = []
+    web_results, web_searches = [], []
     web_looked = False
     round_no, nudge = 0, None  # nudge: a note from the app for the next round
     while True:
@@ -456,6 +457,9 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
             if event:
                 if event["type"] in ("read", "show"):
                     sources.setdefault(event["id"], {k: event.get(k) for k in ("title", "source", "official")})
+                if event["type"] == "web_search":
+                    web_searches.append({"query": event["query"], "error": event.get("error"),
+                                         "result_count": len(event["results"])})
                 for hit in event.get("results", []):
                     if event["type"] == "web_search":
                         if hit.get("url") and not any(existing.get("url") == hit["url"] for existing in web_results):
@@ -489,15 +493,18 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
         # they never opened (evals/citation_check.py), so a Sources line that does is replaced by what it read.
         if read:
             line = "Sources: " + "; ".join(f"{s['title']} ({s['source']})" for s in read[:6])
-        elif web_results and not library:
+        elif web_results:
             line = "Sources: " + "; ".join(f"[{hit['title']}]({hit['url']})" for hit in web_results[:6])
-        elif looked:
+        elif seen or (looked and not web_searches):
             line = "Sources: none opened (it only saw the search results below)"
+        elif web_searches:
+            line = ("Sources: none (online search failed)" if all(search["error"] for search in web_searches)
+                    else "Sources: none (online search found no results)")
         elif earlier:
             line = "Sources: what it read earlier in this chat"
         else:
             line = "Sources: none (from its own knowledge)"
-        if web_results and library:
+        if web_results and read:
             web_line = "; ".join(f"[{hit['title']}]({hit['url']})" for hit in web_results[:6])
             line = (line + "; " if line != "Sources: none (from its own knowledge)" else "Sources: ") + web_line
         # Articles it only saw in search results count too: they exist, and it saw their excerpts.
@@ -527,7 +534,9 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
             + answer[cut:]
     yield {"type": "done", "tokens": tokens, "seconds": seconds, "answer": answer, "cut_off": cut_off,
            "unfinished": unfinished, "unopened": unopened, "named": named if library and not unfinished else None,
-           "sources": read, "seen": found[len(read):], "think": think, "discarded": discarded}
+           "sources": read, "seen": found[len(read):], "web_searches": web_searches,
+           "web_results": [{"title": hit["title"], "url": hit["url"]} for hit in web_results],
+           "think": think, "discarded": discarded}
     # Only when they said something about themselves or their family, or asked it to remember or forget something: the
     # step takes a few seconds. Not after an answer cut off at the length limit, which "Keep going" continues. It reads
     # only what the person said, so an answer that didn't finish doesn't stop it.
