@@ -1,21 +1,20 @@
 import json
 import os
-import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from html import unescape
+from html.parser import HTMLParser
 
 
 def enabled():
     """Whether internet search is allowed for the current process."""
-    value = (os.environ.get("ENABLE_WEB_SEARCH") or "").strip().lower()
+    value = os.environ.get("ENABLE_WEB_SEARCH", "1").strip().lower()
     return value in {"1", "true", "yes", "on"}
 
 
 def provider_name(provider=None):
-    name = (provider or os.environ.get("WEB_SEARCH_PROVIDER") or "brave").strip().lower()
-    return name or "brave"
+    name = (provider or os.environ.get("WEB_SEARCH_PROVIDER") or "duckduckgo").strip().lower()
+    return name or "duckduckgo"
 
 
 def search_web(query, limit=5, provider=None):
@@ -73,15 +72,58 @@ def _duckduckgo_search(query, limit):
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=20) as resp:
         html = resp.read().decode("utf-8", "replace")
-    matches = re.findall(
-        r'<a rel="nofollow" class="result-link" href="(.*?)".*?>(.*?)</a>.*?<a class="result-snippet".*?>(.*?)</a>',
-        html,
-        re.DOTALL,
-    )
-    results = []
-    for href, title, snippet in matches:
-        text = unescape(re.sub(r"<.*?>", "", title)).strip()
-        desc = unescape(re.sub(r"<.*?>", "", snippet)).strip()
-        if text and href:
-            results.append({"title": text, "url": href, "snippet": desc})
-    return results[:limit]
+    parser = _DuckDuckGoResults()
+    parser.feed(html)
+    if "anomaly-modal" in html or "challenge-form" in html:
+        raise RuntimeError("DuckDuckGo requires a verification challenge; online search is unavailable.")
+    if not parser.results and "No results found for" not in html:
+        raise RuntimeError("DuckDuckGo returned an unrecognized search response.")
+    return parser.results[:limit]
+
+
+class _DuckDuckGoResults(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.results = []
+        self.current = None
+        self.field = None
+        self.depth = 0
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = set(attrs.get("class", "").split())
+        if self.field and tag not in {"br", "img", "input", "hr", "wbr"}:
+            self.depth += 1
+        elif tag == "a" and "result__a" in classes:
+            href = attrs.get("href", "")
+            parsed = urllib.parse.urlsplit(href)
+            if parsed.path == "/l/":
+                href = urllib.parse.parse_qs(parsed.query).get("uddg", [""])[0]
+            self.current = {"title": "", "url": href, "snippet": ""}
+            self.field, self.depth, self.text = "title", 1, []
+        elif self.current and "result__snippet" in classes:
+            self.field, self.depth, self.text = "snippet", 1, []
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if self.field and tag not in {"br", "img", "input", "hr", "wbr"}:
+            self.handle_endtag(tag)
+
+    def handle_data(self, data):
+        if self.field:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if not self.field:
+            return
+        self.depth -= 1
+        if self.depth:
+            return
+        self.current[self.field] = "".join(self.text).strip()
+        if self.field == "snippet":
+            url = urllib.parse.urlsplit(self.current["url"])
+            if self.current["title"] and url.scheme in ("http", "https") and url.netloc:
+                self.results.append(self.current)
+            self.current = None
+        self.field = None

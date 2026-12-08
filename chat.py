@@ -14,6 +14,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from core import LENGTH_LIMITS, REASONING_LIMITS, capabilities, chat_events, installed_models, system_prompt, trim  # noqa: E402
 from library.search import DB_PATH, Library  # noqa: E402
+import web_search  # noqa: E402
 
 DIM, BOLD, RESET = "\033[2m", "\033[1m", "\033[0m"
 
@@ -63,6 +64,10 @@ def run_turn(model, library, messages, level, caps, length="normal"):
             topic = f" [{ev['topic']}]" if ev["topic"] != "any" else ""
             print(f"{DIM}  · searching: {ev['query']}{topic}{RESET}", flush=True)
             reasoning.append(f"· searching: {ev['query']}{topic}")
+        elif kind == "web_search":
+            detail = f" · {ev['error']}" if ev.get("error") else ""
+            print(f"{DIM}  · searching online: {ev['query']}{detail}{RESET}", flush=True)
+            reasoning.append(f"· searched online: {ev['query']}{detail}")
         elif kind == "read":
             print(f"{DIM}  · reading: {ev['title']} ({ev['source']}){RESET}", flush=True)
             reasoning.append(f"· reading: {ev['title']} ({ev['source']})")
@@ -70,7 +75,10 @@ def run_turn(model, library, messages, level, caps, length="normal"):
             print(f"{DIM}  · its thinking reached the limit; answering from what it has{RESET}", flush=True)
             reasoning.append("· thinking reached the limit")
         elif kind == "retry":
-            print(f"{DIM}  · {'asked to search, as you asked' if ev.get('why') == 'search' else 'answering from the articles it found'}"
+            action = ("asked to search the library, as you asked" if ev.get("why") == "search" else
+                      "asked to search online, as you asked" if ev.get("why") == "web_search" else
+                      "answering from the articles it found")
+            print(f"{DIM}  · {action}"
                   f"{RESET}", flush=True)
         elif kind == "show":
             open_article(library, ev["id"])
@@ -125,7 +133,8 @@ def main():
         pass
     docs, n_sources = library.stats() if library else (0, 0)
     lib_note = f"library: {docs:,} articles from {n_sources} sources" if library else "no library found"
-    print(f"{BOLD}{model.removesuffix(':latest')}{RESET} {DIM}· offline · {lib_note}{RESET}")
+    connectivity = "web search" if web_search.enabled() else "offline"
+    print(f"{BOLD}{model.removesuffix(':latest')}{RESET} {DIM}· {connectivity} · {lib_note}{RESET}")
     print(f"{DIM}Ask anything. /sources shows what the last answer read, /open N opens one, /reasoning shows how it "
           f"reasoned, /new starts over, /think sets how much it may reason, /limit sets the answer length limit, /bye quits.{RESET}")
     last_sources, last_reasoning = [], ""

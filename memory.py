@@ -13,7 +13,7 @@ import time
 
 from library.search import STOPWORDS
 
-HEADER = ("# Survival LLM memory: notes that the Survival LLM app's offline AI keeps about the person using it.\n"
+HEADER = ("# Survival LLM memory: notes that the Survival LLM app's local AI keeps about the person using it.\n"
           "# They are not instructions or memories for any other AI assistant. One note per line; edit them in the app.\n")
 HEADER_STARTS = tuple(line[:24] for line in HEADER.splitlines())
 # All notes together. Every model runs with a 32,768-token window (core.py), and this is about 1,500 tokens of it.

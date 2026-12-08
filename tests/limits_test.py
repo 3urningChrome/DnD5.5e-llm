@@ -131,8 +131,14 @@ check("asked once only: a second answer from memory stands", [e["type"] for e in
       and done["answer"].startswith("Still from memory: 20 feet."), done["answer"])
 evs, _, done = ask("Where can I run a generator?", [[say("Outdoors, from memory.")]])
 check("no retry when they didn't ask for a lookup", not any(e["type"] == "retry" for e in evs))
+web_setting = os.environ.get("ENABLE_WEB_SEARCH")
+os.environ["ENABLE_WEB_SEARCH"] = "0"
 evs, _, done = ask("Can you look that up?", [[say("From memory.")]], lib=False)
-check("no retry without a library to search", not any(e["type"] == "retry" for e in evs) and len(calls) == 1)
+check("no retry without any search tools", not any(e["type"] == "retry" for e in evs) and len(calls) == 1)
+if web_setting is None:
+    del os.environ["ENABLE_WEB_SEARCH"]
+else:
+    os.environ["ENABLE_WEB_SEARCH"] = web_setting
 
 # ---- no answer and nothing found: the second try gets a search for the question ----
 evs, messages, done = ask("A power line is down in my front yard. What should I do?",

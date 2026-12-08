@@ -476,7 +476,8 @@ function chooseView(s) {
   }
   return `<div class="ob-hero"><h1>Set up Survival LLM</h1>
       <p>Survival LLM is an AI that runs on this computer. It answers from an offline library of medical, emergency and
-        how-to articles, and shows you where each answer came from. Download both once, while you have internet; after
+        how-to articles, and can search online when local sources aren't enough, sending search queries to the search
+        provider. It shows you where each answer came from. Download both once, while you have internet; after
         that it works with none. If you quit halfway, it picks up where it left off the next time you open it.</p></div>
     ${part(1, "The library", needs.library ? "What the AI looks things up in. You can read it yourself, too." : "", lib, !needs.library)}
     ${part(2, "The AI", needs.ai ? "Runs on this computer and writes the answers. Bigger ones know more and make fewer mistakes." : "",
@@ -886,8 +887,12 @@ async function ask(text) {
     reasonStatus(false);
   };
   const reasonStep = (ev) => {  // a lookup between its thoughts; an article it read opens on a click, as above
-    const what = row({ search: "Searched", read: "Read", show: "Opened" }[ev.type], "r-step");
+    const what = row({ search: "Searched", web_search: "Searched online", read: "Read", show: "Opened" }[ev.type], "r-step");
     if (ev.type === "search") { what.textContent = `the library for “${ev.query}”`; return; }
+    if (ev.type === "web_search") {
+      what.textContent = `for “${ev.query}”${ev.error ? ` · ${ev.error}` : ""}`;
+      return;
+    }
     const b = document.createElement("button");
     b.type = "button";
     b.className = "linklike";
@@ -896,6 +901,7 @@ async function ask(text) {
     what.appendChild(b);
   };
   const lookupLabel = (ev) => (ev.type === "search" ? `Searched the library: “${ev.query}”`
+    : ev.type === "web_search" ? `Searched online: “${ev.query}”${ev.error ? ` · ${ev.error}` : ""}`
     : ev.type === "read" ? `Read: ${ev.title} · ${ev.source}` : `Opened for you: ${ev.title}`);
   reasonStatus(false);
   if (firstLoad) note("Loading the AI into memory. The first answer can take a minute, and the fans may spin up; that's normal.");
@@ -912,7 +918,7 @@ async function ask(text) {
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || `error ${resp.status}`);
     for await (const ev of events(resp)) {
       if (ev.type !== "thinking") endThought();
-      if (["search", "read", "show", "retry"].includes(ev.type)) {
+      if (["search", "web_search", "read", "show", "retry"].includes(ev.type)) {
         if (answer) { answer = ""; render(); }  // text before a lookup, or before it was asked again, is not the answer
         if (ev.type !== "retry") reasonStep(ev);
       }
@@ -923,12 +929,13 @@ async function ask(text) {
         row("Limit", "r-step").textContent = said;
       } else if (ev.type === "retry") {
         note(ev.why === "search" ? "It answered from memory, so it was asked to search the library, as you asked."
+          : ev.why === "web_search" ? "It answered from memory, so it was asked to search online, as you asked."
           : "It hadn't written an answer, so it was given the best articles it found and asked again.");
       } else if (ev.type === "memory_check") memoryChecking(msg, true);
       else if (ev.type === "memory") changes.push(showRemembered(remembered, ev));
       else if (ev.type === "memory_failed") memoryNote(remembered, "Couldn't update memory this time.");
       else if (ev.type === "memory_unchanged") memoryNote(remembered, "Memory didn't change. You can edit it yourself:", true);
-      else if (ev.type === "search") note(lookupLabel(ev));
+      else if (ev.type === "search" || ev.type === "web_search") note(lookupLabel(ev));
       else if (ev.type === "read") note(lookupLabel(ev), ev.id, "The answer used this part");
       else if (ev.type === "show") {
         note(lookupLabel(ev), ev.id, "The answer pointed here");

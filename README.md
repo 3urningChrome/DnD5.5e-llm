@@ -1,30 +1,35 @@
 # Survival LLM
 
 A free AI assistant and survival library that runs entirely on your own computer and works with no
-internet. Ask it how to keep food safe in a blackout, treat a burn or purify water: it searches an
-offline library of medical, emergency, how-to and encyclopedia articles, answers from what it finds,
-and shows you the exact passage each answer came from.
+internet. Ask it how to keep food safe in a blackout, treat a burn or purify water: it searches a
+local library of medical, emergency, how-to and encyclopedia articles first, and can search online
+if the local sources aren't enough. It shows you the exact local passages and web links
+used in its answer.
 
-- **Offline and private.** The AI model and the library live on your computer. Your questions never leave it, and once set up it works with the internet off.
-- **Shows its sources.** Every answer lists the articles it read; click one to read it yourself, cited passage highlighted, with its license. Ask "where did you get that?" and it opens the source.
-- **Shows its reasoning.** Show reasoning, under each answer, opens what the AI thought before it answered, step by step, with the searches and articles it read in between. It stays hidden until you click it.
+- **Local, with online search.** The AI model and library live on your computer, and the app works with the internet off. Online search is enabled by default and sends search queries to the selected provider.
+- **Shows its sources.** Answers list the local articles and linked web results they used; click a local article to read it yourself, cited passage highlighted, with its license. Ask "where did you get that?" and it opens the source.
+- **Shows its reasoning.** Show reasoning, under each answer, opens what the AI thought before it answered, step by step, with the local and online searches and articles it read in between. It stays hidden until you click it.
 - **Yours to adjust.** The Instructions button shows the instructions the AI gets before you ask anything (the app adds today's date, the names of your files and your Memory notes after them); edit them any time.
 - **Add your own files.** Your files, at the top, takes PDFs, Word documents, EPUB ebooks, web pages and text files (drop them on the window or choose them), so the AI can search your generator's manual, your medicines or other useful files too.
 - **Remembers you.** Tell it your daughter is allergic to penicillin or that you have a Honda generator, and it saves a short note so later chats know it too; each answer shows what it saved, with a button to undo it.
 - **Updates itself.** Check for updates, at the bottom of the window, looks for a new version (it also looks once a day while it runs, by fetching one small file from the project's web page; nothing about your question is sent there).
 - **Built for emergencies.** About 1.5 million articles (500,000 in the smaller download): about 930,000 of Wikipedia's most-read articles, WikiMed, MedlinePlus, a UK medicines guide, WikEM, Ready.gov, AmeriCorp. and more.
 
-## Optional internet search
+## Internet search
 
-This project stays offline-first by default. Web search is disabled unless you explicitly enable it:
+The model searches the local library first, then may search the web when local sources aren't enough or the question needs current information. Web search uses DuckDuckGo by default without an API key; search queries are sent to the provider. To disable web search:
+
+```bash
+export ENABLE_WEB_SEARCH=0
+```
+
+To use Brave instead, enable search and configure its API key:
 
 ```bash
 export ENABLE_WEB_SEARCH=1
 export WEB_SEARCH_PROVIDER=brave
 export BRAVE_API_KEY=your_key_here
 ```
-
-When enabled, the model may use `search_web` for current events or when the offline library does not cover the question. Without a key, Brave search is unavailable; if you prefer a no-key option, use `WEB_SEARCH_PROVIDER=duckduckgo`.
 
 ## Install
 

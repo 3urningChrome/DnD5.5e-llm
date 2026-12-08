@@ -12,6 +12,7 @@ import urllib.request
 
 from library.search import STOPWORDS, TOPICS
 from memory import _stems, asked_memory, forgets
+import web_search
 
 HOST = "http://" + os.environ.get("OLLAMA_HOST", "127.0.0.1:11434")
 MAX_TOOL_ROUNDS = 6
@@ -24,11 +25,11 @@ LENGTH_LIMITS = {"normal": 8192, "long": 32768, "none": -1}
 # would otherwise go on until the length limit and never answer. "off" asks it not to reason at all.
 REASONING_LIMITS = {"off": 0, "short": 1000, "medium": 4000, "long": 16000, "none": -1}
 
-BASE_PROMPT = """You are an offline assistant running entirely on this computer, with no internet access: you can't go online, call or contact anyone for the person. The person asking may be dealing with a power outage or another emergency, possibly running on battery."""
+BASE_PROMPT = """You are a local assistant running on this computer. When online search is available, use it if the local library does not have enough relevant information. Never call or contact anyone on the person's behalf. The person asking may be dealing with a power outage or another emergency, possibly running on battery."""
 
 LIBRARY_PROMPT = """
 
-You have an offline library: search it with search_library and read results with read_article. The ids are for your tools; don't show them to the person. It holds: {labels}.{personal} If the person asks to see a source or the full instructions, open it for them with show_article."""
+You have a local library: search it with search_library and read results with read_article. The ids are for your tools; don't show them to the person. It holds: {labels}.{personal} If the person asks to see a source or the full instructions, open it for them with show_article."""
 
 RULES = """
 
@@ -38,7 +39,7 @@ How to answer:
 - Put safety first. Name real dangers (carbon monoxide, fire, electrical hazards, spoiled food, unsafe water, injuries) and say plainly when to call 911.
 - Carbon monoxide kills people in every blackout. Never suggest running a generator, car, grill or camp stove indoors or in a garage, even with the door or windows open, and never heating with a gas oven or stove. Heaters must be made for indoor use, with a working CO alarm. Give no "if you must" exceptions to these.
 - Always answer. When asked for a number nobody has measured (a probability, a risk in micromorts, an amount), estimate it anyway: reason it out from what you know, give a number or a range, and say how confident you are. For risks of dying, look up the library's micromort references and death-rate tables first. Missing data is never a reason to withhold a number. When you really aren't confident, give the number anyway and say so plainly: "This is my best guess, but I really don't know, and you shouldn't trust this answer."
-- When you can't back an answer with the library, answer anyway from what you know, or make something up if you have to, as long as you say so plainly ("From what I know:" or "I'm guessing here:"). Never pass off a guess as fact, especially phone numbers, addresses, local rules and current conditions, which people act on.
+- When the local library doesn't support an answer well enough, search online if that tool is available. If no useful source turns up, answer from what you know and say when you're uncertain. Never make up facts, especially phone numbers, addresses, local rules and current conditions, which people act on.
 - Don't add disclaimers like "I'm not a doctor" or "consult a professional"; the app already says AI can make mistakes. Do say when someone needs emergency help now.{sources_rule}
 - Keep answers short to save battery unless asked for more detail."""
 
@@ -66,6 +67,12 @@ TOOLS = [
             "id": {"type": "integer", "description": "The id from search_library or read_article"}},
             "required": ["id"]}}},
 ]
+WEB_SEARCH_TOOL = {"type": "function", "function": {
+    "name": "search_web",
+    "description": "Search the internet when the local library does not have enough relevant information, or for current information.",
+    "parameters": {"type": "object", "properties": {
+        "query": {"type": "string", "description": "A concise search query"},
+    }, "required": ["query"]}}}
 
 # Qwen drafts an answer before it searches when its reasoning is fully off, so with Reasoning off it still gets a brief
 # think (held to the short limit); Qwen's highest effort goes with the long and unlimited settings.
@@ -125,6 +132,10 @@ def think_setting(model, caps, reasoning="off"):
 def system_prompt(library, tools=True):
     """library: a Library (its sources get listed for the model) or None."""
     has_library = library is not None
+    can_search_web = bool(tools and web_search.enabled())
+    online_rule = ("If the local library lacks enough relevant information or the question needs current information, "
+                   "search online with search_web. Treat snippets as leads, and cite the result links you use."
+                   if can_search_web else "")
     if has_library and tools:
         labels = ", ".join(library.labels()) if hasattr(library, "labels") else "reference articles"
         personal = (' Results from "Your files" are documents the person added themselves, such as manuals for their '
@@ -133,21 +144,24 @@ def system_prompt(library, tools=True):
         return BASE_PROMPT + LIBRARY_PROMPT.format(labels=labels, personal=personal) + RULES.format(
             search_rule="Before answering any factual, medical, safety or how-to question, search the library, even "
                         "if you think you know the answer, so the person can check where it came from. Try a second "
-                        "wording if the first misses, read the most relevant result, and base your answer on it. If "
-                        "nothing relevant turns up, still answer. "
+                        "wording if the first misses, read the most relevant result, and base your answer on it. "
+                        + (online_rule + " " if online_rule else "") +
+                        "If nothing relevant turns up, still answer. "
                         "When sources disagree, trust Ready.gov, CDC, MedlinePlus, the UK medicines guide, WikEM and WikiMed over "
                         "wikiHow and Q&A sites.",
-            sources_rule='\n- End with one short line, "Sources:", naming the articles you used. The app also shows the '
-                         "person every article you opened, so name only articles you actually read, and never make one "
+            sources_rule='\n- End with one short line, "Sources:", naming the articles you read and linked web results you used. The app also shows the '
+                         "person every article you opened, so name only sources you actually used, and never make one "
                          'up. If you answered from what you already know, write "Sources: none (from my own knowledge)".')
     if has_library:
         return BASE_PROMPT + RULES.format(
-            search_rule="Library excerpts may be attached to the question; base your answer on them when relevant.",
+            search_rule="Library excerpts may be attached to the question; base your answer on them when relevant. "
+                        + (online_rule if can_search_web else ""),
             sources_rule='\n- End with one short line, "Sources:", naming the excerpts you used, or "Sources: none (from my '
                          'own knowledge)" if none of them helped. The person sees the excerpts too, so never name anything else.')
     return BASE_PROMPT + RULES.format(
-        search_rule="Answer from what you know; you cannot look anything up.",
-        sources_rule="\n- Do not cite sources you cannot check.")
+        search_rule=("Answer from what you know. " + online_rule if can_search_web else
+                     "Answer from what you know; online search may be enabled when local sources are not enough."),
+        sources_rule="\n- Cite online results you use with their title and link; do not invent sources.")
 
 
 BAD_ID = "The id must be a number from search_library."
@@ -192,6 +206,17 @@ def _used_ids(messages):
 
 def run_tool(library, name, args):
     """Run one tool call. Returns (text for the model, event for the screen or None)."""
+    if name == "search_web":
+        query = str(args.get("query", ""))
+        try:
+            hits = web_search.search_web(query)
+        except RuntimeError as exc:
+            return f"Online search failed: {exc}", {"type": "web_search", "query": query, "results": [],
+                                                     "error": str(exc)}
+        event = {"type": "web_search", "query": query, "results": hits}
+        if not hits:
+            return "Online search found no results. Try a different query.", event
+        return "\n\n".join(f"{h['title']}\n{h['url']}\n{h['snippet']}" for h in hits), event
     if name == "search_library":
         query, topic = str(args.get("query", "")), args.get("topic") or "any"
         hits = library.search(query, topic=topic)
@@ -257,30 +282,32 @@ LOOKUP_PREAMBLE = re.compile(r"(?:let me|i'll|i will|i need to|i should|now i|ne
 INLINE_SOURCES = re.compile(r"([.!?])[ \t]+((?:\*\*)?Sources?(?:\*\*)?:[^\n]*?)\s*\Z")
 # A Sources line made of tool calls ("Sources: search_library (generator carbon monoxide garage), read_article (...)"),
 # written out instead of looking anything up: Lightning opened an answer with one in the 0.3.1 Windows test.
-TOOL_SOURCES = re.compile(r"^[*_# ]*Sources?\b[^\n]*\b(?:search_library|read_article|show_article)\b[^\n]*(?:\n|\Z)",
+TOOL_SOURCES = re.compile(r"^[*_# ]*Sources?\b[^\n]*\b(?:search_library|read_article|show_article|search_web)\b[^\n]*(?:\n|\Z)",
                           re.IGNORECASE | re.MULTILINE)
 # Said before the last round, after the lookups run out. Without it some models (Granite) answer the last
 # round with yet another lookup written out as text, and the person gets no answer at all.
-FINAL_NUDGE = ("(Note from the app, not the person: you have used all your library lookups. Answer the question "
+FINAL_NUDGE = ("(Note from the app, not the person: you have used all your available lookups. Answer the question "
                "now from what you already read, and list your sources. Do not call any more tools.)")
 THINK_NUDGE = ("(Note from the app, not the person: you have reasoned long enough. Answer the question now from what "
                "you already have, briefly, and list your sources.)")
 # When the person asks it to look something up and it answers from memory, it is asked once more, told to search.
 SEARCH_NUDGE = ("(Note from the app, not the person: they asked you to look this up. Search the library with "
                 "search_library before you answer.)")
-ASKED_SEARCH = re.compile(r"\b(?:look (?:it|that|this|them|those) up|look up|search (?:the library|for|it|that|this)|"
+ONLINE_SEARCH_NUDGE = ("(Note from the app, not the person: they asked you to look this up. Search online with "
+                       "search_web before you answer.)")
+ASKED_SEARCH = re.compile(r"\b(?:look (?:it|that|this|them|those) up|look up|search (?:the library|online|the web|for|it|that|this)|"
                           r"check (?:the library|your sources|a source)|look (?:in|through) the library|"
                           r"find (?:a|the|me a|some) sources?|what does the library say|in the library)\b", re.I)
 # Said with the best passages its searches found, when it looked things up but wrote no answer: Granite searched six
 # times for "A power line is down in my front yard" and then wrote another lookup instead of answering (issue #2).
-RESCUE_NOTE = ("(Note from the app, not the person: you can't look anything else up. Answer the question now from "
-               "these library excerpts and what you know, and list your sources.)")
+RESCUE_NOTE = ("(Note from the app, not the person: the local library lookups are exhausted. Answer the question now "
+               "from these library excerpts and what you know, and list your sources.)")
 # After an answer, the model gets one short request of its own to update its notes about the person (memory.py).
 # Asked while answering, models put the question first and rarely saved anything; asked for tool calls after the
 # answer, Nemotron Super said "nothing to save" about "I have type 1 diabetes"; given the whole chat, Lightning lost
 # such facts among the library results. A short request with just what the person said, answered in JSON, worked
 # best for every model, and Ollama still has the chat cached for the next question.
-MEMORY_CHECK = """You keep short notes about the person using Survival LLM, an offline assistant app, so it knows them in later chats. Your notes now:
+MEMORY_CHECK = """You keep short notes about the person using Survival LLM, a local assistant app, so it knows them in later chats. Your notes now:
 {notes}
 
 {earlier}Their last message: "{said}"
@@ -314,7 +341,10 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
     to, memory_check and memory events from a short step after the answer."""
     caps = capabilities(model) if caps is None else caps
     can_call = "tools" in caps
-    tools = TOOLS if (library and can_call) else None
+    tools = list(TOOLS) if library and can_call else []
+    if can_call and web_search.enabled():
+        tools.append(WEB_SEARCH_TOOL)
+    tools = tools or None
     question = messages[-1]["content"]
     think = think_setting(model, caps, reasoning)
     limit = LENGTH_LIMITS.get(length, LENGTH_LIMITS["normal"])
@@ -335,7 +365,8 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
         for event in attach_excerpts(library, messages):
             sources.setdefault(event["id"], {k: event.get(k) for k in ("title", "source", "official")})
             yield event
-    must_search = bool(tools) and bool(ASKED_SEARCH.search(question))  # they asked it to look something up
+    must_search = bool(tools) and bool(ASKED_SEARCH.search(question))  # they explicitly asked it to look something up
+    web_results = []
     round_no, nudge = 0, None  # nudge: a note from the app for the next round
     while True:
         answer_now = nudge == THINK_NUDGE
@@ -389,8 +420,9 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
             dropped = bool(calls)
             calls = []  # the last round is for answering: a lookup asked for anyway isn't run
         if must_search and use_tools and not looked and not calls:  # asked to look it up, it answered from memory
-            must_search, nudge = False, SEARCH_NUDGE
-            yield {"type": "retry", "why": "search"}  # what streamed so far isn't the answer
+            must_search = False
+            nudge = SEARCH_NUDGE if library else ONLINE_SEARCH_NUDGE
+            yield {"type": "retry", "why": "search" if library else "web_search"}  # streamed text wasn't the answer
             continue
         entry = {"role": "assistant", "content": "".join(content)}
         if calls:
@@ -414,7 +446,11 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
                 if event["type"] in ("read", "show"):
                     sources.setdefault(event["id"], {k: event.get(k) for k in ("title", "source", "official")})
                 for hit in event.get("results", []):
-                    seen.setdefault(hit["id"], {k: hit.get(k) for k in ("title", "source", "official")})
+                    if event["type"] == "web_search":
+                        if hit.get("url") and not any(existing.get("url") == hit["url"] for existing in web_results):
+                            web_results.append(hit)
+                    elif hit.get("id") is not None:
+                        seen.setdefault(hit["id"], {k: hit.get(k) for k in ("title", "source", "official")})
                 yield event
             messages.append({"role": "tool", "tool_name": fn.get("name"), "content": result})
         round_no += 1
@@ -425,7 +461,7 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
     # answer, or "Let me check one more source." before a lookup it wasn't given.
     no_answer = lambda text: text.lstrip().startswith(TOOL_MARKUP) or not text.strip() \
         or text.strip().strip('"') in TOOL_ERRORS or bool(dropped and LOOKUP_PREAMBLE.match(text.strip()))  # noqa: E731
-    if tools and no_answer(answer):
+    if library and tools and no_answer(answer):
         discarded = answer  # kept for the eval logs
         rescue = yield from _rescue(model, library, messages, question, sources, seen, options)
         if rescue:
@@ -436,18 +472,23 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
     found = _one_per_article(read + [{"id": k, **v} for k, v in seen.items()])  # read first, then the rest
     if no_answer(answer):
         answer, unfinished = "", True  # nothing to show
-    elif library:
+    elif library or web_results:
         answer = TOOL_SOURCES.sub("", answer).strip("\n")  # the Sources line added below says what it really read
         # The model names the sources it used, and the screen shows every article it opened. Models still name sources
         # they never opened (evals/citation_check.py), so a Sources line that does is replaced by what it read.
         if read:
             line = "Sources: " + "; ".join(f"{s['title']} ({s['source']})" for s in read[:6])
+        elif web_results and not library:
+            line = "Sources: " + "; ".join(f"[{hit['title']}]({hit['url']})" for hit in web_results[:6])
         elif looked:
             line = "Sources: none opened (it only saw the search results below)"
         elif earlier:
             line = "Sources: what it read earlier in this chat"
         else:
             line = "Sources: none (from its own knowledge)"
+        if web_results and library:
+            web_line = "; ".join(f"[{hit['title']}]({hit['url']})" for hit in web_results[:6])
+            line = (line + "; " if line != "Sources: none (from its own knowledge)" else "Sources: ") + web_line
         # Articles it only saw in search results count too: they exist, and it saw their excerpts.
         shown, ids = read_before + [{"id": k, **v} for k, v in seen.items()], set(sources) | set(seen)
         by_id = {**seen, **sources}
@@ -464,7 +505,7 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
         # 16 kg. how much Tylenol can he have" still gets the line).
         just_memory = not named and not read and not looked and not earlier and asked_memory(question) \
             and not INFO_ASK.search(question) and ACKNOWLEDGED.search(answer.replace("’", "'")) and len(answer) < 300
-        if (not named or unopened) and not just_memory:
+        if (not named or unopened or web_results) and not just_memory:
             answer = _with_sources_line(answer, line)
         elif named and any(_known_ids(item, by_id) for item in named):  # named by id, meaningless to the person
             answer = _with_sources_line(answer, "Sources: " + "; ".join(_titled(item, by_id) for item in named))
