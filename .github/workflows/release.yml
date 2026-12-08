@@ -37,10 +37,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: survival-llm-packages
+          name: dnd-rules-assistant-packages
           path: |
-            dist/Survival-LLM-mac.zip
-            dist/Survival-LLM-windows.zip
+            dist/DnD-Rules-Assistant-mac.zip
+            dist/DnD-Rules-Assistant-windows.zip
           if-no-files-found: error
 
       - name: Publish Windows 10/11 release
@@ -49,6 +49,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
-            dist/Survival-LLM-windows.zip \
-            --title "Survival LLM for Windows 10/11 ${GITHUB_REF_NAME#v}" \
+            dist/DnD-Rules-Assistant-windows.zip \
+            --title "DnD Rules Assistant for Windows 10/11 ${GITHUB_REF_NAME#v}" \
             --notes "Portable 64-bit package for Windows 10 and Windows 11."
