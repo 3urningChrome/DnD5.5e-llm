@@ -2,7 +2,7 @@
 import re
 
 
-def split_passages(text, target=1500, hard=3000):
+def split_passages(text, target=1500, hard=3000, split_headings=False):
     """Cut an article into ~1,500-character passages on paragraph boundaries; returns (heading, passage)."""
     out, buf, size, heading, buf_heading = [], [], 0, "", ""
     for para in re.split(r"\n{2,}", text):
@@ -10,7 +10,7 @@ def split_passages(text, target=1500, hard=3000):
         if not para:
             continue
         if para.startswith("#"):
-            if buf and size > 200:
+            if buf and (split_headings or size > 200):
                 out.append((buf_heading, "\n\n".join(buf)))
                 buf, size = [], 0
             heading = para.lstrip("#").strip()

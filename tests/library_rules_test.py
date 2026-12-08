@@ -1,6 +1,8 @@
 """Focused tests for official SRD discovery, edition metadata, and source-neutral ranking."""
-import os
+import hashlib
+import io
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
@@ -54,6 +56,24 @@ def memory_library(source_rows):
 
 
 class RulesLibraryTests(unittest.TestCase):
+    def make_srd_fixture(self, folder):
+        data = b"%PDF-1.7 fixture"
+        item = {
+            "file": "srd.pdf",
+            "title": "D&D 2024 SRD 5.2.1",
+            "url": fetch_dnd_srd.LANDING_PAGE,
+            "download_url": "https://media.dndbeyond.com/srd/SRD_CC_v5.2.1.pdf",
+            "edition": fetch_dnd_srd.EDITION,
+            "publisher": "Wizards of the Coast LLC",
+            "license_url": fetch_dnd_srd.LICENSE_URL,
+            "sha256": hashlib.sha256(data).hexdigest(),
+        }
+        with open(os.path.join(folder, item["file"]), "wb") as f:
+            f.write(data)
+        with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump([item], f)
+        return item
+
     def test_official_srd_link_must_be_unique_and_on_dndbeyond(self):
         html = """
           <a href="https://media.dndbeyond.com/compendium-images/srd/5.2.1/srd-5.2.1.pdf">
@@ -75,6 +95,142 @@ class RulesLibraryTests(unittest.TestCase):
         with patch.object(fetch_dnd_srd, "extract_pdf_text", return_value="System Reference Document 5.1"):
             with self.assertRaises(ValueError):
                 fetch_dnd_srd.verify_srd_pdf(b"%PDF-1.7 test")
+
+    def test_pinned_mirror_provenance_and_checksum_are_enforced(self):
+        data = b"%PDF-1.7 fixture"
+        digest = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(fetch_dnd_srd, "ROOT", folder), \
+                patch.object(fetch_dnd_srd, "MIRROR_SHA256", digest), \
+                patch.object(fetch_dnd_srd, "urlopen", return_value=io.BytesIO(data)), \
+                patch.object(fetch_dnd_srd, "extract_pdf_text",
+                             return_value="System Reference Document 5.2.1"), \
+                patch.object(sys, "argv", ["fetch_dnd_srd.py", "--mirror"]):
+            fetch_dnd_srd.main()
+            item = build_library.dnd_srd_manifest(folder)
+            self.assertEqual(item["download_url"], fetch_dnd_srd.MIRROR_URL)
+            self.assertEqual(item["sha256"], digest)
+            item["sha256"] = "0" * 64
+            with open(os.path.join(folder, "manifest.json"), "w", encoding="utf-8") as f:
+                json.dump([item], f)
+            with self.assertRaisesRegex(ValueError, "official PDF or the pinned SRD mirror"):
+                build_library.dnd_srd_manifest(folder)
+        self.assertFalse(fetch_dnd_srd.is_allowed_pdf_source(
+            "https://example.test/srd-5.2.1.pdf", fetch_dnd_srd.MIRROR_SHA256))
+
+    def test_mirror_download_rejects_unexpected_bytes(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(fetch_dnd_srd, "ROOT", folder), \
+                patch.object(fetch_dnd_srd, "urlopen", return_value=io.BytesIO(b"%PDF-1.7 changed")), \
+                patch.object(sys, "argv", ["fetch_dnd_srd.py", "--mirror"]):
+            with self.assertRaisesRegex(ValueError, "mirror checksum mismatch"):
+                fetch_dnd_srd.main()
+            self.assertFalse(os.path.exists(os.path.join(folder, fetch_dnd_srd.PDF_NAME)))
+
+    def test_spell_headings_are_indexed_as_headings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.make_srd_fixture(folder)
+            text = ("System Reference Document 5.2.1\n\nFireball\n\nLevel 3 Evocation (Wizard)\n"
+                    "Casting Time: Action\n\nA bright streak.\f")
+            with patch.object(fetch_dnd_srd, "extract_pdf_text", return_value=text):
+                docs = list(build_library.dnd_srd_docs(folder))
+            self.assertIn("## Fireball\n\nLevel 3 Evocation", docs[0][2])
+            self.assertIn("Fireball", [heading for heading, _ in
+                                      build_library.split_passages(docs[0][2], split_headings=True)])
+
+    def test_srd_pages_are_individually_searchable_with_pdf_page_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            item = self.make_srd_fixture(folder)
+            text = ("System Reference Document 5.2.1\n\nGrappled rules on the first page."
+                    "\f \n\fGrappled rules on the third page.\f")
+            text_dir = os.path.join(folder, "text")
+            db_path = os.path.join(folder, "index.sqlite")
+            os.makedirs(text_dir)
+            with patch.object(fetch_dnd_srd, "extract_pdf_text", return_value=text), \
+                    patch.object(build_library, "TEXT_DIR", text_dir), \
+                    patch.object(build_library, "DB_PATH", db_path), \
+                    patch.object(build_library, "ONLY", None), \
+                    patch.object(search, "TEXT_DIR", text_dir):
+                db = build_library.open_db()
+                self.assertTrue(build_library.build_source(
+                    db, "dnd-srd-2024", "Official SRD", "rules", folder,
+                    build_library.dnd_srd_docs(folder), source_sha256=item["sha256"]))
+                db.close()
+                lib = search.Library(db_path)
+                try:
+                    hits = lib.search("grappled")
+                    self.assertEqual(len(hits), 2)
+                    pages = {lib.read(hit["id"])["url"] for hit in hits}
+                    self.assertEqual(pages, {item["download_url"] + "#page=1",
+                                             item["download_url"] + "#page=3"})
+                    self.assertTrue(all(hit["official_2024"] for hit in hits))
+                    self.assertEqual(lib.stats(), (2, 1))
+                finally:
+                    lib.db.close()
+
+    def test_srd_pages_reject_changed_pdf_and_empty_extraction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.make_srd_fixture(folder)
+            with open(os.path.join(folder, "srd.pdf"), "ab") as f:
+                f.write(b"changed")
+            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                list(build_library.dnd_srd_docs(folder))
+            self.make_srd_fixture(folder)
+            with patch.object(fetch_dnd_srd, "verify_srd_pdf", return_value=" \f "):
+                with self.assertRaisesRegex(ValueError, "no extractable text"):
+                    list(build_library.dnd_srd_docs(folder))
+
+    def test_srd_build_packages_searchable_page_index(self):
+        with tempfile.TemporaryDirectory() as repo:
+            raw = os.path.join(repo, "raw")
+            source = os.path.join(raw, "dnd-srd")
+            library = os.path.join(repo, "built")
+            scripts = os.path.join(repo, "packaging")
+            os.makedirs(source)
+            os.makedirs(scripts)
+            self.make_srd_fixture(source)
+            shutil.copyfile(os.path.join(ROOT, "packaging", "make_packs.py"),
+                            os.path.join(scripts, "make_packs.py"))
+            shutil.copyfile(os.path.join(ROOT, "SOURCES.md"), os.path.join(repo, "SOURCES.md"))
+            text = ("System Reference Document 5.2.1\n\nGrappled rules on page one."
+                    "\fGrappled rules on page two.\f")
+            with patch.object(fetch_dnd_srd, "extract_pdf_text", return_value=text), \
+                    patch.object(build_library, "LIB", library), \
+                    patch.object(build_library, "TEXT_DIR", os.path.join(library, "text")), \
+                    patch.object(build_library, "DB_PATH", os.path.join(library, "index.sqlite")), \
+                    patch.object(build_library, "RAW_DIR", raw), \
+                    patch.object(build_library, "ZIM_DIR", os.path.join(repo, "zim")), \
+                    patch.object(build_library, "WIKIHOW_CSV", os.path.join(raw, "wikihow.csv")), \
+                    patch.object(build_library, "PUBLIC", True), \
+                    patch.object(build_library, "LITE", False), \
+                    patch.object(build_library, "ONLY", {"dnd-srd-2024"}), \
+                    patch.object(sys, "argv", ["build_library.py"]):
+                build_library.main()
+            subprocess.run(
+                [sys.executable, os.path.join(scripts, "make_packs.py"), "--version", "2026-12-08",
+                 "--base-url", "https://example.test/release", "dnd-2024=" + library],
+                check=True, capture_output=True, text=True,
+            )
+            out = os.path.join(repo, "dist", "packs")
+            with open(os.path.join(out, "library-packs.json"), encoding="utf-8") as f:
+                pack = json.load(f)["packs"][0]
+            self.assertEqual(pack["articles"], 2)
+            part = os.path.join(out, "library-dnd-2024.zip.000")
+            with open(part, "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), pack["parts"][0]["sha256"])
+            installed = os.path.join(repo, "installed")
+            with zipfile.ZipFile(part) as archive:
+                archive.extractall(installed)
+            with patch.object(search, "TEXT_DIR", os.path.join(installed, "text")):
+                lib = search.Library(os.path.join(installed, "index.sqlite"))
+                try:
+                    hits = lib.search("grappled")
+                    self.assertEqual(len(hits), 2)
+                    self.assertEqual({lib.read(hit["id"])["url"].rsplit("#", 1)[-1] for hit in hits},
+                                     {"page=1", "page=2"})
+                    self.assertTrue(all(hit["official_2024"] for hit in hits))
+                finally:
+                    lib.db.close()
 
     def test_official_sources_receive_no_ranking_boost(self):
         lib = memory_library([

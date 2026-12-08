@@ -26,6 +26,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from library.passages import split_passages  # noqa: E402
+from library import fetch_dnd_srd  # noqa: E402
 
 SRC = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "library.noindex"))
 LIB = os.path.abspath(os.environ.get("LIBRARY_OUT", SRC))  # where the text and index go
@@ -118,9 +119,8 @@ LICENSES = {
                         "reproduced with his notice) and the Emergency Response Guidebook 2024 (reproduction "
                         "permitted by the participating governments, not for resale)",
     "dnd-srd-2024": "SRD 5.2.1, © Wizards of the Coast LLC, licensed under CC BY 4.0 "
-                    "https://creativecommons.org/licenses/by/4.0/. Required attribution: This work includes "
-                    "material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, "
-                    "available at https://www.dndbeyond.com/srd.",
+                    "https://creativecommons.org/licenses/by/4.0/. Required attribution: "
+                    + fetch_dnd_srd.ATTRIBUTION,
     "risk": f"U.S. government statistics (SSA, CDC, NHTSA, NWS): public domain. Wikipedia articles: {CC_BY_SA}",
     "first-aid-guides": "IFRC guidelines: non-commercial use with acknowledgement. WHO publications: CC BY-NC-SA 3.0 IGO "
                         "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/ (WHO does not endorse this app)",
@@ -466,18 +466,40 @@ def dnd_srd_manifest(folder):
     if not re.fullmatch(r"[a-f0-9]{64}", item.get("sha256", "")):
         raise ValueError("D&D SRD manifest is missing its source SHA-256")
     download = item.get("download_url", "")
-    host = re.match(r"https://([^/]+)", download)
-    if (not host or not (host.group(1).lower() == "dndbeyond.com"
-                         or host.group(1).lower().endswith(".dndbeyond.com"))
-            or ".pdf" not in download.lower() or not re.search(r"5[._-]2[._-]1", download.lower())):
-        raise ValueError("D&D SRD manifest is missing the official versioned PDF download URL")
+    if not fetch_dnd_srd.is_allowed_pdf_source(download, item["sha256"]):
+        raise ValueError("D&D SRD manifest must identify the official PDF or the pinned SRD mirror")
     return item
 
 
 def dnd_srd_docs(folder):
-    """Validate the pinned official SRD manifest before indexing its openly licensed text."""
-    dnd_srd_manifest(folder)
-    yield from manual_docs(folder)
+    """Index the verified SRD as separate PDF pages so searches can return multiple relevant pages."""
+    item = dnd_srd_manifest(folder)
+    filename = item.get("file", "")
+    if not filename or os.path.basename(filename) != filename or not filename.lower().endswith(".pdf"):
+        raise ValueError(f"invalid D&D SRD PDF path: {filename!r}")
+    path = os.path.join(folder, filename)
+    with open(path, "rb") as f:
+        data = f.read()
+    if hashlib.sha256(data).hexdigest() != item["sha256"]:
+        raise ValueError(f"source checksum mismatch: {path}")
+    text = fetch_dnd_srd.verify_srd_pdf(data)
+    pages = 0
+    for number, page in enumerate(text.split("\f"), 1):
+        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", page) if p.strip()]
+        normalized = []
+        schools = r"(?:Abjuration|Conjuration|Divination|Enchantment|Evocation|Illusion|Necromancy|Transmutation)"
+        for i, paragraph in enumerate(paragraphs):
+            title = " ".join(paragraph.split())
+            if (i + 1 < len(paragraphs) and "\n" not in paragraph and len(title) <= 80
+                    and re.match(rf"(?:Level [1-9] {schools}|{schools} Cantrip)\b", paragraphs[i + 1], re.I)):
+                title = "## " + title
+            normalized.append(title)
+        body = "\n\n".join(normalized)
+        if body:
+            pages += 1
+            yield f"{item['title']} - PDF page {number}", f"{item['download_url']}#page={number}", body
+    if not pages:
+        raise ValueError("D&D SRD PDF has no extractable text")
 
 
 def wikihow_docs(path):
@@ -533,7 +555,7 @@ class SourceWriter:
         start = self.pos
         self._write(f"# {title}\nSource: {self.label}" + (f" | {url}" if url else "") + "\n\n")
         passages = []
-        for heading, chunk in split_passages(text):
+        for heading, chunk in split_passages(text, split_headings=self.key == "dnd-srd-2024"):
             offset = self.pos
             passages.append((offset, self._write(chunk), heading, chunk))
             self._write("\n\n")
@@ -651,14 +673,23 @@ def drop_source(db, key):
 def main():
     os.makedirs(TEXT_DIR, exist_ok=True)
     print(f"building into {LIB}" + (" (lite public pack)" if LITE else " (public pack)" if PUBLIC else ""), flush=True)
-    lock = open(os.path.join(LIB, ".build.lock"), "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        sys.exit("another build is already running")
-    db = open_db()
+    with open(os.path.join(LIB, ".build.lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            sys.exit("another build is already running")
+        db = open_db()
+        try:
+            build_all(db)
+        finally:
+            db.close()
+
+
+def build_all(db):
     if sys.argv[1:2] == ["--rebuild"]:  # e.g. --rebuild wikem cdc-travel
         for key in sys.argv[2:]:
+            if key.startswith("--"):
+                break
             drop_source(db, key)
     changed = False
     if os.path.exists(WIKIHOW_CSV):

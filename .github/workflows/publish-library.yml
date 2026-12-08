@@ -1,0 +1,87 @@
+name: Publish SRD library
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Library version as YYYY-MM-DD (must be newer than the current pack)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-srd-library
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Validate version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import os
+          import re
+          version = os.environ["VERSION"]
+          if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", version):
+              raise SystemExit("Library version must be YYYY-MM-DD")
+          datetime.date.fromisoformat(version)
+          PY
+
+      - name: Install PDF tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y poppler-utils
+
+      - name: Build and verify library
+        run: |
+          python3 -m unittest discover -s tests -p 'library_rules_test.py'
+          python3 library/fetch_dnd_srd.py --mirror
+          LIBRARY_OUT=dist/dnd-2024 python3 library/build_library.py --public --only dnd-srd-2024
+
+      - name: Create pack
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 packaging/make_packs.py \
+            --version "$VERSION" \
+            --base-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/library-${VERSION}" \
+            dnd-2024=dist/dnd-2024
+
+      - name: Publish release and update catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          git pull --ff-only origin main
+          python3 - <<'PY'
+          import json
+          import os
+          with open("docs/library-packs.json", encoding="utf-8") as f:
+              packs = json.load(f)["packs"]
+          for pack in packs:
+              if pack.get("id") == "dnd-2024" and pack.get("version", "") >= os.environ["VERSION"]:
+                  raise SystemExit("Library version must be newer than the published catalog")
+          PY
+          gh release create "library-${VERSION}" dist/packs/library-dnd-2024.zip.* dist/packs/library-packs.json \
+            --target "${GITHUB_SHA}" --latest=false \
+            --title "D&D 2024 SRD library ${VERSION}" \
+            --notes "SRD 5.2.1 library built from the pinned Open5e PDF mirror. See SOURCES.md for attribution and provenance."
+          cp dist/packs/library-packs.json docs/library-packs.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/library-packs.json
+          git commit -m "Publish SRD library ${VERSION}" \
+            -m "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"
+          git push origin HEAD:main

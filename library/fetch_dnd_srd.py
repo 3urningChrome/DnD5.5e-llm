@@ -1,9 +1,11 @@
 """Fetch the official, Creative Commons-licensed D&D 2024 SRD 5.2.1.
 
-Usage: python3 library/fetch_dnd_srd.py [--refresh]
+Usage: python3 library/fetch_dnd_srd.py [--refresh] [--mirror]
 The PDF is discovered from Wizards of the Coast's official SRD landing page and stored in
 library.noindex/raw/dnd-srd/. The manifest records the edition, official attribution, URL, and SHA-256.
+--mirror explicitly uses a pinned Open5e copy instead of downloading from D&D Beyond.
 """
+import argparse
 import hashlib
 from html.parser import HTMLParser
 import json
@@ -11,7 +13,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from urllib.parse import urljoin, urlparse
 from urllib.request import Request, urlopen
 
@@ -20,8 +21,14 @@ EDITION = "SRD 5.2.1"
 LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
 ATTRIBUTION = (
     'This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") '
-    "by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd."
+    "by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. "
+    "The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, "
+    "available at https://creativecommons.org/licenses/by/4.0/legalcode."
 )
+MIRROR_URL = ("https://raw.githubusercontent.com/open5e/open5e-api/"
+              "766b8764989c6597de6afbba5b894b6630cb5d39/"
+              "data/raw_sources/srd_5_2/SRD_CC_v5.2.1.pdf")
+MIRROR_SHA256 = "8974902d109d6e63672d7c490bde9ccf052410503d9cfa768237154fbc5e3d87"
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "library.noindex", "raw", "dnd-srd")
 PDF_NAME = "srd-5.2.1.pdf"
 USER_AGENT = "DnD5.5e-LLM-SRD-ingester/1.0 (official SRD source; contact repository maintainers)"
@@ -74,6 +81,10 @@ def is_official_pdf_url(url):
             and ".pdf" in parsed.path.lower() and re.search(r"5[._-]2[._-]1", url.lower()))
 
 
+def is_allowed_pdf_source(url, sha256):
+    return bool(is_official_pdf_url(url) or (url == MIRROR_URL and sha256 == MIRROR_SHA256))
+
+
 def extract_pdf_text(data):
     executable = shutil.which("pdftotext")
     if not executable:
@@ -95,22 +106,28 @@ def verify_srd_pdf(data):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refresh", action="store_true", help="download the PDF again")
+    parser.add_argument("--mirror", action="store_true", help="use the pinned Open5e PDF mirror")
+    args = parser.parse_args()
     os.makedirs(ROOT, exist_ok=True)
     pdf_path = os.path.join(ROOT, PDF_NAME)
     manifest_path = os.path.join(ROOT, "manifest.json")
-    refresh = "--refresh" in sys.argv[1:]
-    if os.path.exists(pdf_path) and not refresh:
-        data = open(pdf_path, "rb").read()
+    if os.path.exists(pdf_path) and not args.refresh:
+        with open(pdf_path, "rb") as f:
+            data = f.read()
         verify_srd_pdf(data)
         with open(manifest_path, encoding="utf-8") as f:
             manifest = json.load(f)
-        if not manifest or manifest[0].get("sha256") != hashlib.sha256(data).hexdigest():
+        if (not isinstance(manifest, list) or len(manifest) != 1
+                or manifest[0].get("sha256") != hashlib.sha256(data).hexdigest()
+                or not is_allowed_pdf_source(manifest[0].get("download_url", ""), manifest[0].get("sha256", ""))):
             raise SystemExit("existing SRD PDF and manifest do not match; use --refresh to fetch again")
         print(f"verified existing {EDITION}: {pdf_path}")
         return
 
-    pdf_url = None
-    if refresh and os.path.exists(manifest_path):
+    pdf_url = MIRROR_URL if args.mirror else None
+    if not args.mirror and args.refresh and os.path.exists(manifest_path):
         try:
             with open(manifest_path, encoding="utf-8") as f:
                 previous = json.load(f)
@@ -127,6 +144,9 @@ def main():
     request = Request(pdf_url, headers={"User-Agent": USER_AGENT})
     with urlopen(request, timeout=120) as response:
         data = response.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if pdf_url == MIRROR_URL and digest != MIRROR_SHA256:
+        raise ValueError("pinned SRD mirror checksum mismatch")
     verify_srd_pdf(data)
     with open(pdf_path, "wb") as f:
         f.write(data)
@@ -139,7 +159,7 @@ def main():
         "publisher": "Wizards of the Coast LLC",
         "license_url": LICENSE_URL,
         "attribution": ATTRIBUTION,
-        "sha256": hashlib.sha256(data).hexdigest(),
+        "sha256": digest,
     }
     with open(manifest_path, "w", encoding="utf-8") as f:
         json.dump([item], f, indent=1)

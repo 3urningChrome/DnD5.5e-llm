@@ -6,8 +6,8 @@ answers against the source you use.
 
 ## Rules coverage and sources
 
-The official 2024 rulebooks are **not included**, and the app catalog currently has no downloadable D&D rules pack.
-The intended redistributable rules source is the 2024 System Reference Document 5.2.1 (SRD), published at
+The official 2024 rulebooks are **not included**. The redistributable rules source is the 2024
+System Reference Document 5.2.1 (SRD), published at
 [D&D Beyond's SRD page](https://www.dndbeyond.com/srd) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The SRD is a limited reference, not the complete rulebooks; even when available, it does not provide complete rules
 coverage. See [SOURCES.md](SOURCES.md) for source and attribution details. Without a relevant indexed source, an answer
@@ -47,7 +47,7 @@ or undo rather than silently overwriting changes. Export a campaign backup and i
 
 Campaign chats use visible campaign records and, when installed, the SRD 5.2.1 library. They exclude other library
 sources, global Memory and Your files because those have no campaign visibility labels. Each campaign question starts
-a fresh model context; save relevant facts in records for later questions. With the rules pack deferred, use a
+a fresh model context; save relevant facts in records for later questions. If the rules pack is unavailable, use a
 non-campaign chat with permitted imports for source-backed rules lookup.
 
 ## Building
