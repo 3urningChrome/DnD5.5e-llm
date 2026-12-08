@@ -31,17 +31,11 @@ jobs:
       - name: Build Mac and Windows packages
         run: packaging/build.sh
 
-      - name: Create app update manifest
-        env:
-          RELEASE_REPO: ${{ github.repository }}
-        run: python3 packaging/make_update.py "Automated release"
-
-      - name: Upload packages to GitHub Release
+      - name: Publish Windows 10/11 release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" \
-            dist/Survival-LLM-WEB-Enabled-mac.zip \
-            dist/Survival-LLM-WEB-Enabled-windows.zip \
-            --title "Survival LLM (WEB Enabled) ${GITHUB_REF_NAME#v}" \
-            --generate-notes
+            dist/Survival-LLM-windows.zip \
+            --title "Survival LLM for Windows 10/11 ${GITHUB_REF_NAME#v}" \
+            --notes "Portable 64-bit package for Windows 10 and Windows 11."
