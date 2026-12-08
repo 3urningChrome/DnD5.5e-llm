@@ -476,8 +476,8 @@ function chooseView(s) {
   }
   return `<div class="ob-hero"><h1>Set up Survival LLM</h1>
       <p>Survival LLM is an AI that runs on this computer. It answers from an offline library of medical, emergency and
-        how-to articles, and can search online when local sources aren't enough, sending search queries to the search
-        provider. It shows you where each answer came from. Download both once, while you have internet; after
+        how-to articles, and can search online when local sources aren't enough if you add a Tavily API key. Online
+        searches send queries to Tavily. It shows you where each answer came from. Download both once, while you have internet; after
         that it works with none. If you quit halfway, it picks up where it left off the next time you open it.</p></div>
     ${part(1, "The library", needs.library ? "What the AI looks things up in. You can read it yourself, too." : "", lib, !needs.library)}
     ${part(2, "The AI", needs.ai ? "Runs on this computer and writes the answers. Bigger ones know more and make fewer mistakes." : "",
@@ -1541,6 +1541,34 @@ $("memory-writes").onchange = async (e) => {
 };
 
 // ---------- the AI's instructions, viewable and editable ----------
+const webSearchDialog = $("web-search-dialog");
+$("web-search-btn").onclick = async () => {
+  $("tavily-key").value = "";
+  $("web-search-status").textContent = "";
+  webSearchDialog.showModal();
+  try {
+    const resp = await api("/api/web-search");
+    const info = await resp.json();
+    if (!resp.ok) throw new Error(info.error || "Couldn't load online search settings.");
+    $("web-search-status").textContent = !info.enabled ? "Online search is disabled by ENABLE_WEB_SEARCH."
+      : info.provider !== "tavily" ? `Search provider: ${info.provider} (set in the environment).`
+      : info.environment ? "Using TAVILY_API_KEY from the environment."
+      : info.configured ? "A key is saved. Enter a new key to replace it." : "No key saved yet.";
+  } catch (e) { $("web-search-status").textContent = e.message || "Couldn't load online search settings."; }
+};
+async function saveWebSearch(body) {
+  try {
+    const resp = await api("/api/web-search", { method: "POST", body: JSON.stringify(body) });
+    const result = await resp.json();
+    if (!resp.ok) throw new Error(result.error || "Couldn't save the key.");
+    $("tavily-key").value = "";
+    $("web-search-status").textContent = result.configured ? "Key saved." : "Key removed.";
+  } catch (e) { $("web-search-status").textContent = e.message || "Couldn't save the key."; }
+}
+$("web-search-save").onclick = () => saveWebSearch({ key: $("tavily-key").value });
+$("web-search-remove").onclick = () => saveWebSearch({ remove: true });
+$("close-web-search").onclick = () => { $("tavily-key").value = ""; webSearchDialog.close(); };
+
 let promptDefault = "";
 $("prompt-btn").onclick = async () => {
   $("prompt-status").textContent = "";

@@ -20,6 +20,7 @@
     <button id="files-btn" class="ghost" type="button" title="Add your own documents for the AI to search">Your files</button>
     <button id="memory-btn" class="ghost" type="button" title="See and edit what the AI remembers about you">Memory</button>
     <button id="prompt-btn" class="ghost" type="button" title="See and edit the instructions the AI follows">Instructions</button>
+    <button id="web-search-btn" class="ghost" type="button">Online search</button>
     <button id="new-chat" class="ghost" type="button">New chat</button>
     <button id="quit" class="ghost" type="button" title="Stop Survival LLM">Quit</button>
   </div>
@@ -39,7 +40,7 @@
         <p id="library-missing" class="library-missing" hidden></p>
         <h1>Ask anything. No internet needed.</h1>
         <p>A local AI looks things up in an offline library of medical, emergency, how-to and encyclopedia
-          articles. If local sources aren't enough, it can search online, sending search queries to the search provider.
+          articles. If local sources aren't enough, it can search online using your Tavily API key, sending search queries to Tavily.
           It tells you where each answer came from. Click a source to read it yourself. Add your own
           documents with <strong>Your files</strong> at the top, and it searches those too. It remembers what you tell it
           about yourself between chats; see and edit that in <strong>Memory</strong>.</p>
@@ -99,6 +100,21 @@
   </div>
   <p class="meta" id="models-intro"></p>
   <div id="models-list"></div>
+</dialog>
+<dialog id="web-search-dialog" class="dialog" aria-labelledby="web-search-title">
+  <div class="dialog-head">
+    <h2 id="web-search-title">Online search</h2>
+    <button id="close-web-search" class="ghost icon" type="button" aria-label="Close">✕</button>
+  </div>
+  <p>Get a free API key from <a href="https://app.tavily.com/" target="_blank" rel="noopener">Tavily</a>
+    and paste it here. Tavily receives your search queries. The key is stored on this computer.</p>
+  <label for="tavily-key">Tavily API key</label>
+  <input id="tavily-key" type="password" autocomplete="off" spellcheck="false">
+  <div class="prompt-actions">
+    <span id="web-search-status" class="meta" aria-live="polite"></span>
+    <button id="web-search-remove" class="ghost" type="button">Remove key</button>
+    <button id="web-search-save" class="primary" type="button">Save key</button>
+  </div>
 </dialog>
 <dialog id="prompt-dialog" class="dialog wide" aria-labelledby="prompt-title">
   <div class="dialog-head">

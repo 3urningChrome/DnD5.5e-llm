@@ -44,6 +44,7 @@ from core import HOST, capabilities, chat_events, installed_models, system_promp
 from library import myfiles, search  # noqa: E402
 from memory import MAX_CHARS as MEMORY_MAX, Memory, parse as parse_notes, prompt_section, size as notes_size  # noqa: E402
 from library.search import DB_PATH, LIB, TOPICS, Library  # noqa: E402
+import web_search  # noqa: E402
 
 # Check web certificates the way the computer itself does, with the Mac's Keychain or the Windows certificate store.
 # The bundled Python only knows a fixed list, so behind a company's or an antivirus's own certificate the library,
@@ -115,6 +116,7 @@ else:
     APP_DIR = os.path.join(os.path.expanduser("~"), ".survival-llm")
 STATE = os.path.join(APP_DIR, "server.json")
 CUSTOM_PROMPT = os.path.join(APP_DIR, "instructions.txt")  # the person's own edit of the AI's instructions
+web_search.configure_key_file(os.path.join(APP_DIR, "tavily-key"))
 # The person's own files: a folder they can see, beside the library folder rather than in it (installing a library
 # pack replaces that folder), and its index, kept with the settings.
 MY_DIR = os.environ.get("SURVIVAL_LLM_FILES") or search.chosen_folder("files_dir") \
@@ -1658,6 +1660,14 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200 if doc else 404, doc or {"error": "not found"})
         if url.path == "/api/prompt":
             return self._send(200, {"default": system_prompt(library(), True), "custom": custom_prompt()})
+        if url.path == "/api/web-search":
+            try:
+                configured = bool(web_search.tavily_key())
+            except OSError as exc:
+                return self._send(500, {"error": save_failed(exc, "online search settings")})
+            return self._send(200, {"configured": configured, "enabled": web_search.enabled(),
+                                    "provider": web_search.provider_name(),
+                                    "environment": bool(os.environ.get("TAVILY_API_KEY", "").strip())})
         if url.path == "/api/memory":
             return self._send(200, {"text": "\n".join(MEMORY.notes()), "ai_writes": MEMORY.ai_writes,
                                     "max_chars": MEMORY_MAX})
@@ -1726,6 +1736,19 @@ class Handler(BaseHTTPRequestHandler):
         model = str(body.get("model") or "")
         if model and not re.fullmatch(r"[\w.:/-]{1,120}", model):
             return self._send(400, {"error": "bad model name"})
+        if url.path == "/api/web-search":
+            key = body.get("key")
+            if body.get("remove") is True:
+                key = ""
+            elif not isinstance(key, str) or not re.fullmatch(r"[\x21-\x7e]{1,512}", key.strip()):
+                return self._send(400, {"error": "Enter a valid Tavily API key."})
+            if os.environ.get("TAVILY_API_KEY", "").strip():
+                return self._send(400, {"error": "TAVILY_API_KEY is set in the environment. Change or remove it there."})
+            try:
+                web_search.save_tavily_key(key.strip())
+            except OSError as exc:
+                return self._send(500, {"error": save_failed(exc, "online search settings")})
+            return self._send(200, {"ok": True, "configured": bool(key.strip())})
         if url.path == "/api/prompt":  # save the person's instructions ("" or reset: back to the default)
             text = "" if body.get("reset") else str(body.get("text") or "").strip()
             os.makedirs(APP_DIR, exist_ok=True)

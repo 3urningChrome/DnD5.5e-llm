@@ -298,6 +298,8 @@ ONLINE_SEARCH_NUDGE = ("(Note from the app, not the person: they asked you to lo
 ASKED_SEARCH = re.compile(r"\b(?:look (?:it|that|this|them|those) up|look up|search (?:the library|online|the web|for|it|that|this)|"
                           r"check (?:the library|your sources|a source)|look (?:in|through) the library|"
                           r"find (?:a|the|me a|some) sources?|what does the library say|in the library)\b", re.I)
+ASKED_WEB_SEARCH = re.compile(r"\b(?:search|look|check|find|browse)\b[^\n]{0,80}\b(?:online|the web|the internet)\b|"
+                              r"\b(?:search|browse)\s+(?:the\s+)?internet\b", re.I)
 # Said with the best passages its searches found, when it looked things up but wrote no answer: Granite searched six
 # times for "A power line is down in my front yard" and then wrote another lookup instead of answering (issue #2).
 RESCUE_NOTE = ("(Note from the app, not the person: the local library lookups are exhausted. Answer the question now "
@@ -366,7 +368,9 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
             sources.setdefault(event["id"], {k: event.get(k) for k in ("title", "source", "official")})
             yield event
     must_search = bool(tools) and bool(ASKED_SEARCH.search(question))  # they explicitly asked it to look something up
+    must_search_web = bool(can_call and web_search.enabled() and ASKED_WEB_SEARCH.search(question))
     web_results = []
+    web_looked = False
     round_no, nudge = 0, None  # nudge: a note from the app for the next round
     while True:
         answer_now = nudge == THINK_NUDGE
@@ -419,6 +423,11 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
         if not use_tools:
             dropped = bool(calls)
             calls = []  # the last round is for answering: a lookup asked for anyway isn't run
+        if must_search_web and use_tools and not web_looked and not calls:
+            must_search_web, must_search = False, False
+            nudge = ONLINE_SEARCH_NUDGE
+            yield {"type": "retry", "why": "web_search"}
+            continue
         if must_search and use_tools and not looked and not calls:  # asked to look it up, it answered from memory
             must_search = False
             nudge = SEARCH_NUDGE if library else ONLINE_SEARCH_NUDGE
@@ -433,6 +442,8 @@ def chat_events(model, library, messages, reasoning="off", caps=None, length="no
         looked = True
         for call in calls:
             fn, args = call.get("function", {}), _args(call)
+            if fn.get("name") == "search_web":
+                web_looked = True
             try:
                 pid = int(args.get("id"))
             except (TypeError, ValueError):
