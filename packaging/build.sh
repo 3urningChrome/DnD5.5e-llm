@@ -1,11 +1,11 @@
 #!/bin/bash
-# Build the downloadable apps (run on a Mac with Xcode's command-line tools): a Mac app for Apple Silicon and a
+# Build the apps (run on a Mac with Xcode's command-line tools): a Mac app for Apple Silicon and a
 # Windows folder. Each bundles a portable Python (python-build-standalone), pywebview for the app window, and the
 # app code. The Mac app also carries Ollama (the AI engine); the Windows one downloads it on first use, since
 # Ollama for Windows is 1.6 GB. The AI model and the library are downloaded from inside the app.
-# Output: dist/Survival-LLM-mac.zip and dist/Survival-LLM-windows.zip
+# Output: dist/DnD-Rules-Assistant-mac.zip and dist/DnD-Rules-Assistant-windows.zip
 #   build.sh mac   only the Mac app (dist/mac and its zip), as bin/dev --release runs it
-#   build.sh dev   only "Survival LLM Dev" in ~/Applications: the Mac app running the code in this folder (bin/dev)
+#   build.sh dev   only "DnD Rules Assistant Dev" in ~/Applications: the Mac app running this folder (bin/dev)
 set -euo pipefail
 TARGET="${1:-all}"
 case "$TARGET" in all|mac|dev) ;; *) echo "usage: packaging/build.sh [mac|dev]" >&2; exit 2 ;; esac
@@ -34,12 +34,12 @@ fetch_python() {  # $1 = target triple
 
 copy_app() {  # $1 = destination folder for the app code
   mkdir -p "$1/library" "$1/app/static"
-  cp "$REPO/core.py" "$REPO/memory.py" "$REPO/web_search.py" "$1/"
+  cp "$REPO/core.py" "$REPO/memory.py" "$REPO/web_search.py" "$REPO/campaign.py" "$1/"
   cp "$REPO/library/search.py" "$REPO/library/passages.py" "$REPO/library/myfiles.py" "$1/library/"
   cp "$REPO/app/server.py" "$1/app/"
   cp "$REPO/app/static/"* "$1/app/static/"
   cp "$REPO/LICENSE" "$REPO/README.md" "$REPO/SOURCES.md" "$1/"
-  echo "$VERSION" > "$1/version.txt"  # the app compares it with the published update.json
+  echo "$VERSION" > "$1/version.txt"
 }
 
 fetch_ollama() {  # $1 = release file name; checked against Ollama's published checksums
@@ -72,12 +72,12 @@ EOF
 
 # ---------- dev copy: the Mac app running the code in this folder, as it is when it starts (bin/dev) ----------
 # The same Python, pywebview, launcher and Ollama as the real app, but its code is a link to this folder, and it has
-# its own name, settings, memory and files, so an installed Survival LLM stays as it is. Not signed or sealed: it is
+# its own name, settings, memory and files. Not signed or sealed: it is
 # built on this Mac, so macOS runs it as is.
 if [ "$TARGET" = dev ]; then
-  DEV_APP="$HOME/Applications/Survival LLM Dev.app"
+  DEV_APP="$HOME/Applications/DnD Rules Assistant Dev.app"
   DEV_RES="$DEV_APP/Contents/Resources"
-  PROFILE="$HOME/Library/Application Support/Survival LLM Dev"
+  PROFILE="$HOME/Library/Application Support/DnD Rules Assistant Dev"
   rm -rf "$DEV_APP"
   mkdir -p "$DEV_APP/Contents/MacOS" "$DEV_RES/ollama"
   tar -xzf "$(fetch_python aarch64-apple-darwin)" -C "$DEV_RES"
@@ -86,17 +86,17 @@ if [ "$TARGET" = dev ]; then
   tar -xzf "$(fetch_ollama ollama-darwin.tgz)" -C "$DEV_RES/ollama"
   ln -s "$REPO" "$DEV_RES/app"
   clang -O2 -arch arm64 -mmacosx-version-min=14.0 -DSURVIVAL_LLM_DEV "$HERE/launcher.c" \
-    -o "$DEV_APP/Contents/MacOS/Survival LLM Dev" -I"$DEV_RES/python/include/python3.12" -L"$DEV_RES/python/lib" \
+    -o "$DEV_APP/Contents/MacOS/DnD Rules Assistant Dev" -I"$DEV_RES/python/include/python3.12" -L"$DEV_RES/python/lib" \
     -lpython3.12 -Wl,-rpath,@executable_path/../Resources/python/lib
   printf '%s\n' "SURVIVAL_LLM_DEV=1" "SURVIVAL_LLM_APP_DIR=$PROFILE" "SURVIVAL_LLM_FILES=$PROFILE/files" > "$DEV_RES/dev.env"
-  info_plist "Survival LLM Dev" org.survival-llm.dev > "$DEV_APP/Contents/Info.plist"
+  info_plist "DnD Rules Assistant Dev" org.dnd-rules-assistant.dev > "$DEV_APP/Contents/Info.plist"
   [ -f "$HERE/AppIcon.icns" ] && cp "$HERE/AppIcon.icns" "$DEV_RES/"
   echo "Built $DEV_APP"
   exit 0
 fi
 
 # ---------- macOS (Apple Silicon) ----------
-APP="$DIST/mac/Survival LLM.app"
+APP="$DIST/mac/DnD Rules Assistant.app"
 RES="$APP/Contents/Resources"
 rm -rf "$DIST/mac"
 mkdir -p "$APP/Contents/MacOS" "$RES"
@@ -104,10 +104,10 @@ tar -xzf "$(fetch_python aarch64-apple-darwin)" -C "$RES"
 "$RES/python/bin/python3" -m pip install -q --no-compile --disable-pip-version-check "$PYWEBVIEW" "$PYPDF" "$TRUSTSTORE"
 rm -rf "$RES/python/lib/python3.12/site-packages/PyObjCTest"  # pyobjc's own test suite
 copy_app "$RES/app"
-clang -O2 -arch arm64 -mmacosx-version-min=14.0 "$HERE/launcher.c" -o "$APP/Contents/MacOS/Survival LLM" \
+clang -O2 -arch arm64 -mmacosx-version-min=14.0 "$HERE/launcher.c" -o "$APP/Contents/MacOS/DnD Rules Assistant" \
   -I"$RES/python/include/python3.12" -L"$RES/python/lib" -lpython3.12 \
   -Wl,-rpath,@executable_path/../Resources/python/lib
-info_plist "Survival LLM" org.survival-llm.app > "$APP/Contents/Info.plist"
+info_plist "DnD Rules Assistant" org.dnd-rules-assistant.app > "$APP/Contents/Info.plist"
 [ -f "$HERE/AppIcon.icns" ] && cp "$HERE/AppIcon.icns" "$APP/Contents/Resources/"
 xattr -cr "$APP"  # no stray extended attributes in the zip (other unzippers turn them into files that break the seal)
 codesign --force --deep --sign - "$APP" 2>/dev/null   # ad-hoc signature; Apple Silicon refuses unsigned code
@@ -116,15 +116,15 @@ codesign --force --deep --sign - "$APP" 2>/dev/null   # ad-hoc signature; Apple 
 mkdir -p "$RES/ollama"
 tar -xzf "$(fetch_ollama ollama-darwin.tgz)" -C "$RES/ollama"
 codesign --force --sign - "$APP"
-rm -f "$DIST/Survival-LLM-mac.zip"
-(cd "$DIST/mac" && ditto -c -k --norsrc --noextattr --keepParent "Survival LLM.app" "$DIST/Survival-LLM-mac.zip")
+rm -f "$DIST/DnD-Rules-Assistant-mac.zip"
+(cd "$DIST/mac" && ditto -c -k --norsrc --noextattr --keepParent "DnD Rules Assistant.app" "$DIST/DnD-Rules-Assistant-mac.zip")
 if [ "$TARGET" = mac ]; then
-  ls -lh "$DIST/Survival-LLM-mac.zip"
+  ls -lh "$DIST/DnD-Rules-Assistant-mac.zip"
   exit 0
 fi
 
 # ---------- Windows (x64) ----------
-WIN="$DIST/windows/Survival LLM"
+WIN="$DIST/windows/DnD Rules Assistant"
 rm -rf "$DIST/windows"
 mkdir -p "$WIN"
 tar -xzf "$(fetch_python x86_64-pc-windows-msvc)" -C "$WIN"
@@ -154,7 +154,7 @@ PY
 # pythonw runs without a console window; this .bat only starts it and closes.
 printf '%s\r\n' \
   '@echo off' \
-  'start "" /D "%USERPROFILE%" "%~dp0python\pythonw.exe" "%~dp0app\app\server.py"' > "$WIN/Survival LLM.bat"
-(cd "$DIST/windows" && rm -f "$DIST/Survival-LLM-windows.zip" && zip -qr "$DIST/Survival-LLM-windows.zip" "Survival LLM")
+  'start "" /D "%USERPROFILE%" "%~dp0python\pythonw.exe" "%~dp0app\app\server.py"' > "$WIN/DnD Rules Assistant.bat"
+(cd "$DIST/windows" && rm -f "$DIST/DnD-Rules-Assistant-windows.zip" && zip -qr "$DIST/DnD-Rules-Assistant-windows.zip" "DnD Rules Assistant")
 
 ls -lh "$DIST"/*.zip

@@ -30,7 +30,7 @@ def open_article(library, passage_id):
             lines += ["", ">>> THE PASSAGE THE ANSWER CAME FROM <<<", ""]
         lines.append(part["text"])
         lines.append("")
-    path = os.path.join(tempfile.gettempdir(), f"survival-llm-article-{doc['doc_id']}.md")
+    path = os.path.join(tempfile.gettempdir(), f"dnd-llm-article-{doc['doc_id']}.md")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     if sys.platform == "darwin":
@@ -42,12 +42,22 @@ def open_article(library, passage_id):
     print(f"{DIM}  · opened: {doc['title']} ({doc['source']}){RESET}")
 
 
+def approve_web(query, provider):
+    if not sys.stdin.isatty():
+        print("\nOnline search cancelled: approval requires an interactive terminal.", file=sys.stderr)
+        return None
+    print(f"\nOnline search via {provider} sends the following query to that provider:\n{query}")
+    answer = input("Press Enter to approve, enter a replacement query, or type /cancel: ").strip()
+    return None if answer.lower() == "/cancel" else answer or query
+
+
 def run_turn(model, library, messages, level, caps, length="normal"):
     """Print one answer as it streams; returns the sources it used and its reasoning (for /reasoning)."""
     sources, reasoning = [], []  # reasoning: what it thought, with its lookups in between
     fresh = True  # nothing printed since the last lookup; skip the blank lines models emit before tool calls
     thinking, thoughts = False, 0  # in a stretch of reasoning; how many stretches
-    for ev in chat_events(model, library, messages, reasoning=level, caps=caps, length=length):
+    for ev in chat_events(model, library, messages, reasoning=level, caps=caps, length=length,
+                          approve_web=approve_web):
         kind = ev["type"]
         if kind not in ("token", "tick"):
             fresh = True

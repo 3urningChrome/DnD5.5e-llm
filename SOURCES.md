@@ -1,18 +1,44 @@
 # Library sources and licenses
 
-The library is plain-text copies of the sources below, converted with `library/build_library.py`.
-Each source keeps its own license, and the app shows it with every article. Text from Creative Commons
-sources is shared under the same license (ShareAlike), credited to its authors: each article keeps its
-source address, Stack Exchange posts and iFixit guides keep their authors' names, and this file travels
-inside every library download. Licenses and terms were checked on 2026-10-24.
+The current redistributable rules library is limited to the official D&D 2024 System Reference
+Document (SRD 5.2.1). Its PDF is fetched from the official D&D Beyond SRD page by
+`library/fetch_dnd_srd.py`; the fetcher verifies the edition, records the source URL and SHA-256,
+and writes the required attribution and license into its manifest. `library/build_library.py`
+validates that manifest before indexing the text. No proprietary rulebooks or other D&D source
+books are included.
 
-"Essentials" is the smaller download (1.3 GB); "Everything" adds Wikipedia and iFixit.
+The SRD is provided by Wizards of the Coast LLC under the Creative Commons Attribution 4.0
+International License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/. Required
+attribution, retained with the indexed source:
 
-## In the library downloads
+> This work includes material from the System Reference Document 5.2.1 ("SRD 5.2.1") by
+> Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd.
 
-| Source | What it covers | License | In | Where it comes from |
+The source uses the 2024 rules edition, version SRD 5.2.1. The source's official publication and
+license are documented at [D&D Beyond's SRD page](https://www.dndbeyond.com/srd). A build can be
+reproduced with:
+
+```sh
+python3 library/fetch_dnd_srd.py
+LIBRARY_OUT=dist/dnd-2024 python3 library/build_library.py --public --only dnd-srd-2024
+python3 packaging/make_packs.py --base-url RELEASE_URL dnd-2024=dist/dnd-2024
+```
+
+`docs/library-packs.json` intentionally contains no offers until a verified SRD pack is built and
+published. Existing survival-oriented libraries/packs are not advertised or eligible for this
+packaging path.
+
+The catalog below describes other source adapters retained for personal, non-package builds.
+Their presence here does not make them part of the D&D rules pack; the release packager rejects
+every source other than the audited SRD. For the actual terms and exclusions of those historical
+personal-library sources, see the records below.
+
+## Retained source adapters (personal builds only; not published pack content)
+
+| Source | What it covers | License | Historical personal build | Where it comes from |
 |---|---|---|---|---|
-| Wikipedia, about 930,000 of the most-read articles | General knowledge | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), Wikipedia contributors | Everything | Kiwix `wikipedia_en_top1m` |
+| D&D 2024 System Reference Document 5.2.1 | Rules content from the 2024 edition | CC BY 4.0, Wizards of the Coast LLC; required attribution above | D&D 2024 rules pack only | Official D&D Beyond SRD page; fetched by `library/fetch_dnd_srd.py` |
+| Wikipedia, about 930,000 of the most-read articles | General knowledge | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), Wikipedia contributors | Personal builds only | Kiwix `wikipedia_en_top1m` |
 | WikiMed | Medical encyclopedia (Wikipedia medicine) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), Wikipedia contributors | Both | Kiwix `wikipedia_en_medicine` |
 | WikEM | Emergency medicine | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), WikEM contributors | Both | Kiwix `wikem_en_all` |
 | MedlinePlus (NLM-written pages only) | Health topics, lab tests, genetics | Public domain (U.S. National Library of Medicine) | Both | Kiwix `medlineplus.gov_en_all`; licensed sections removed (see below) |
@@ -41,8 +67,7 @@ wants to use the library commercially should rebuild it without them.
 
 - MedlinePlus sections licensed to NLM by third parties: the A.D.A.M. Medical Encyclopedia
   (`/ency/`), ASHP drug information (`/druginfo/meds/`) and Natural Medicines (`/druginfo/natural/`).
-  A default (personal) build includes them; `--public` and `--lite` builds, the only ones that are shared,
-  leave them out.
+  They may occur in default personal builds; `--public` and `--lite` include only the D&D SRD.
 - Kiwix "zimgit" collections (post-disaster, water, food, medicine, knots): they bundle PDFs from
   many publishers with mixed rights. Personal builds only, until each document is checked.
 - Military Dermatology and War Psychiatry (Textbook of Military Medicine) and FM 21-11 (1988): they reprint

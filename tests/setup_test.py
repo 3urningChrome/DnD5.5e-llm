@@ -250,9 +250,9 @@ check("one downloaded again shows", server.visible_models(["gemma4:latest", "gra
 server.HIDDEN.update(on=False, models=None)
 
 # ---------- the setup screen's pack descriptions ----------
-real = json.load(open(os.path.join(ROOT, "docs", "library-packs.json")))["packs"]
-lite = server.pack_summary(next(p for p in real if p["id"] == "lite"))
-check("pack name and contents", lite["name"] == "Essentials" and lite["about"].startswith("Medical, emergency"), lite)
+lite = server.pack_summary({"id": "test", "label": "2024 rules: open reference (1 GB)", "gb": 1,
+                            "install_bytes": 4_500_000_000})
+check("pack name and contents", lite["name"] == "2024 rules" and lite["about"] == "Open reference", lite)
 check("pack disk space while installing", lite["disk_gb"] == 5, lite)
 
 # ---------- a real pack install from its parts, leaving no earlier pack's parts behind ----------
@@ -313,7 +313,7 @@ os.makedirs(os.path.join(backup, "text"))
 open(os.path.join(backup, "index.sqlite"), "wb").close()
 open(os.path.join(backup, "photo.jpg"), "wb").close()
 check("a library folder with photos in it: the library goes in a folder of its own inside it",
-      server.library_target(backup) == os.path.join(backup, "Survival LLM Library"), server.library_target(backup))
+      server.library_target(backup) == os.path.join(backup, "DnD 5.5e LLM Library"), server.library_target(backup))
 os.remove(os.path.join(backup, "photo.jpg"))
 check("the same folder with only the library in it: used as it is", server.library_target(backup) == backup)
 open(os.path.join(backup, "photo.jpg"), "wb").close()

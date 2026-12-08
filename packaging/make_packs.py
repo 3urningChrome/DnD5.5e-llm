@@ -1,9 +1,9 @@
 """Zip built library folders into release parts and write the manifest the app downloads from.
 
-Usage: python3 packaging/make_packs.py --base-url URL [--part-mb 1900] [--version YYYY-MM-DD] [--notes TEXT] ID=DIR [ID=DIR ...]
-  e.g. --base-url https://github.com/anonnerdfrenzy/survival-llm/releases/download/v0.1.0 \
-       lite=dist/library-lite full=dist/library-full
-Each DIR holds index.sqlite and text/ (built with LIBRARY_OUT=DIR library/build_library.py --lite or --public).
+Usage: python3 packaging/make_packs.py --base-url URL [--part-mb 1900] [--version YYYY-MM-DD] [--notes TEXT] dnd-2024=DIR
+  e.g. --base-url https://github.com/owner/repo/releases/download/v1.0.0 dnd-2024=dist/dnd-2024
+DIR must hold only the audited D&D 2024 SRD 5.2.1 source, built with
+LIBRARY_OUT=DIR library/build_library.py --public --only dnd-srd-2024.
 Writes dist/packs/library-<id>.zip.NNN parts and dist/packs/library-packs.json; publish the parts in that release
 and the JSON at docs/library-packs.json (the app reads it from the project's web page).
 Each zip carries SOURCES.md, since several sources' licenses ask for the license to travel with every copy.
@@ -16,14 +16,12 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import sys
 import zipfile
 
-LABELS = {
-    "lite": "Essentials: medical, emergency, survival, how-to and repair",
-    "full": "Everything: Essentials plus about 930,000 of Wikipedia's most-read articles and iFixit",
-}
+LABELS = {"dnd-2024": "D&D 2024 System Reference Document 5.2.1 (CC BY 4.0)"}
 
 args = sys.argv[1:]
 base_url = args[args.index("--base-url") + 1].rstrip("/")
@@ -32,8 +30,9 @@ version = args[args.index("--version") + 1] if "--version" in args else datetime
 notes = args[args.index("--notes") + 1] if "--notes" in args else None
 values = {args.index(flag) + 1 for flag in ("--base-url", "--part-mb", "--version", "--notes") if flag in args}
 packs = [a.split("=", 1) for i, a in enumerate(args) if i not in values and "=" in a and not a.startswith("--")]
+if not packs or len(packs) != 1 or packs[0][0] not in LABELS:
+    sys.exit("only one verified dnd-2024=DIR pack may be published; survival and general-reference packs are disabled")
 out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dist", "packs")
-os.makedirs(out_dir, exist_ok=True)
 
 
 def peak_while_installing(zip_path, part_sizes):
@@ -52,9 +51,24 @@ def peak_while_installing(zip_path, part_sizes):
 
 manifest = {"packs": []}
 for pack_id, folder in packs:
-    db = sqlite3.connect(f"file:{os.path.join(folder, 'index.sqlite')}?mode=ro", uri=True)
-    articles, sources = db.execute("SELECT COALESCE(SUM(docs), 0), COUNT(*) FROM sources WHERE done=1").fetchone()
+    index_path = os.path.join(folder, "index.sqlite")
+    if not os.path.isfile(index_path):
+        sys.exit(f"{folder} has no index.sqlite; build and validate the SRD library before packaging it")
+    try:
+        db = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
+        rows = db.execute(
+            "SELECT key, done, edition, source_type, license, docs, source_sha256 FROM sources").fetchall()
+    except sqlite3.OperationalError as exc:
+        sys.exit(f"{folder} is not a verified D&D SRD library (missing source metadata): {exc}")
     db.close()
+    if (len(rows) != 1 or rows[0][0] != "dnd-srd-2024" or rows[0][1] != 1
+            or rows[0][2] != "SRD 5.2.1" or rows[0][3] != "official_rules"
+            or "Wizards of the Coast LLC" not in (rows[0][4] or "")
+            or "creativecommons.org/licenses/by/4.0/" not in (rows[0][4] or "")
+            or not re.fullmatch(r"[a-f0-9]{64}", rows[0][6] or "")):
+        sys.exit(f"{folder} must contain only the completed, attributed SRD 5.2.1 source")
+    articles, sources = rows[0][5], 1
+    os.makedirs(out_dir, exist_ok=True)
     zip_path = os.path.join(out_dir, f"library-{pack_id}.zip")
     print(f"zipping {pack_id}: {articles:,} articles from {sources} sources", flush=True)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as z:

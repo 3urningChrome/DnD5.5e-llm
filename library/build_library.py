@@ -3,8 +3,9 @@
 Usage: .venv/bin/python library/build_library.py [--public | --lite] [--rebuild KEY ...]
 Re-run any time: sources already indexed are skipped, so new downloads just get added.
 --rebuild drops the named sources (e.g. wikem) first so they are converted again.
---public builds only what may be redistributed; --lite also leaves out Wikipedia and iFixit.
+--public and --lite build only the audited, redistributable D&D 2024 SRD.
 Set LIBRARY_OUT=DIR to build somewhere other than library.noindex (e.g. a public pack).
+Run library/fetch_dnd_srd.py first to fetch the official SRD 5.2.1 PDF.
 Writes library.noindex/text/<source>/NNNN.md (plain-text Markdown shards of about 16 MB)
 and library.noindex/index.sqlite (SQLite FTS5 over ~1,500-character passages).
 """
@@ -36,8 +37,7 @@ WIKIHOW_CSV = os.path.join(RAW_DIR, "wikihowAll.csv")
 ARGS = sys.argv[1:]
 PUBLIC = "--public" in ARGS  # only what we may redistribute (see SOURCES.md)
 LITE = "--lite" in ARGS      # public, minus the big general-reference sources
-NOT_PUBLIC = {"post-disaster", "water", "food-prep", "medical-library", "knots"}
-NOT_LITE = {"wikipedia", "ifixit"}
+PUBLIC_SOURCES = {"dnd-srd-2024"}
 SHARD_BYTES = 16 * 1024 * 1024
 MIN_CHARS = 300
 
@@ -71,6 +71,10 @@ PDF_SOURCES = {
     "survival-manuals": ("U.S. government survival and first-aid manuals", "emergency", "manuals/us-gov"),
     "first-aid-guides": ("IFRC and WHO first-aid and emergency care guides", "medical", "manuals/nc"),
     "risk": ("Risk and micromort references", "medical", "risk"),  # from library/fetch_risk.py
+    "dnd-srd-2024": ("D&D 2024 System Reference Document 5.2.1 (Wizards of the Coast)", "rules", "dnd-srd"),
+}
+SOURCE_METADATA = {
+    "dnd-srd-2024": ("SRD 5.2.1", "official_rules"),
 }
 SE_SITES = {
     "diy": ("Home Improvement Q&A", "repair"),
@@ -113,6 +117,10 @@ LICENSES = {
     "survival-manuals": f"{US_GOV}, except Nuclear War Survival Skills (1986 additions copyright Cresson H. Kearny, "
                         "reproduced with his notice) and the Emergency Response Guidebook 2024 (reproduction "
                         "permitted by the participating governments, not for resale)",
+    "dnd-srd-2024": "SRD 5.2.1, © Wizards of the Coast LLC, licensed under CC BY 4.0 "
+                    "https://creativecommons.org/licenses/by/4.0/. Required attribution: This work includes "
+                    "material from the System Reference Document 5.2.1 (\"SRD 5.2.1\") by Wizards of the Coast LLC, "
+                    "available at https://www.dndbeyond.com/srd.",
     "risk": f"U.S. government statistics (SSA, CDC, NHTSA, NWS): public domain. Wikipedia articles: {CC_BY_SA}",
     "first-aid-guides": "IFRC guidelines: non-commercial use with acknowledgement. WHO publications: CC BY-NC-SA 3.0 IGO "
                         "https://creativecommons.org/licenses/by-nc-sa/3.0/igo/ (WHO does not endorse this app)",
@@ -423,8 +431,14 @@ def manual_docs(folder):
     for item in items:
         if item.get("wikipedia") and wanted("wikipedia"):
             continue
-        with open(os.path.join(folder, item["file"]), "rb") as f:
+        filename = item.get("file", "")
+        if not filename or os.path.basename(filename) != filename:
+            raise ValueError(f"invalid source manifest path in {folder}: {filename!r}")
+        source_path = os.path.join(folder, filename)
+        with open(source_path, "rb") as f:
             data = f.read()
+        if item.get("sha256") and hashlib.sha256(data).hexdigest() != item["sha256"]:
+            raise ValueError(f"source checksum mismatch: {source_path}")
         if item["file"].endswith(".pdf"):
             text = pdf_to_text(data)
         elif item["file"].endswith((".html", ".htm")):
@@ -435,6 +449,35 @@ def manual_docs(folder):
             yield item["title"], item["url"], text
         else:
             print(f"    no text layer (needs OCR): {item['title']}", flush=True)
+
+
+def dnd_srd_manifest(folder):
+    """Validate and return the pinned official SRD manifest entry."""
+    manifest_path = os.path.join(folder, "manifest.json")
+    with open(manifest_path, encoding="utf-8") as f:
+        items = json.load(f)
+    if not isinstance(items, list) or len(items) != 1:
+        raise ValueError("D&D SRD manifest must contain exactly one official source document")
+    item = items[0]
+    if (item.get("edition") != "SRD 5.2.1" or item.get("publisher") != "Wizards of the Coast LLC"
+            or item.get("license_url") != "https://creativecommons.org/licenses/by/4.0/"
+            or item.get("url") != "https://www.dndbeyond.com/srd"):
+        raise ValueError("D&D SRD manifest must identify the official 2024 SRD 5.2.1 and CC BY 4.0")
+    if not re.fullmatch(r"[a-f0-9]{64}", item.get("sha256", "")):
+        raise ValueError("D&D SRD manifest is missing its source SHA-256")
+    download = item.get("download_url", "")
+    host = re.match(r"https://([^/]+)", download)
+    if (not host or not (host.group(1).lower() == "dndbeyond.com"
+                         or host.group(1).lower().endswith(".dndbeyond.com"))
+            or ".pdf" not in download.lower() or not re.search(r"5[._-]2[._-]1", download.lower())):
+        raise ValueError("D&D SRD manifest is missing the official versioned PDF download URL")
+    return item
+
+
+def dnd_srd_docs(folder):
+    """Validate the pinned official SRD manifest before indexing its openly licensed text."""
+    dnd_srd_manifest(folder)
+    yield from manual_docs(folder)
 
 
 def wikihow_docs(path):
@@ -516,7 +559,8 @@ def open_db():
         PRAGMA journal_mode=WAL;
         PRAGMA synchronous=OFF;
         CREATE TABLE IF NOT EXISTS sources(id INTEGER PRIMARY KEY, key TEXT UNIQUE, label TEXT, topic TEXT,
-                                           origin TEXT, docs INT DEFAULT 0, done INT DEFAULT 0, license TEXT);
+                                           origin TEXT, docs INT DEFAULT 0, done INT DEFAULT 0, license TEXT,
+                                           edition TEXT, source_type TEXT, source_sha256 TEXT);
         CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, path TEXT UNIQUE);
         CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, source_id INT, title TEXT, url TEXT,
                                         file_id INT, offset INT, length INT);
@@ -525,8 +569,10 @@ def open_db():
         CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(title, body, content='', contentless_delete=1,
                                                           tokenize='porter unicode61 remove_diacritics 2');
     """)
-    if "license" not in [c[1] for c in db.execute("PRAGMA table_info(sources)")]:
-        db.execute("ALTER TABLE sources ADD COLUMN license TEXT")  # libraries built before licenses were kept
+    columns = {c[1] for c in db.execute("PRAGMA table_info(sources)")}
+    for column in ("license", "edition", "source_type", "source_sha256"):
+        if column not in columns:
+            db.execute(f"ALTER TABLE sources ADD COLUMN {column} TEXT")
     return db
 
 
@@ -536,17 +582,19 @@ ONLY = set(ARGS[ARGS.index("--only") + 1].split(",")) if "--only" in ARGS else N
 def wanted(key):
     if ONLY is not None and key not in ONLY:
         return False
-    if (PUBLIC or LITE) and key in NOT_PUBLIC:
-        return False
-    return not (LITE and key in NOT_LITE)
+    if PUBLIC or LITE:
+        return key in PUBLIC_SOURCES
+    return True
 
 
-def build_source(db, key, label, topic, origin, docs_iter):
+def build_source(db, key, label, topic, origin, docs_iter, source_sha256=""):
     if not wanted(key):
         return False
-    row = db.execute("SELECT done FROM sources WHERE key=?", (key,)).fetchone()
+    row = db.execute("SELECT done, source_sha256 FROM sources WHERE key=?", (key,)).fetchone()
     if row and row[0]:
-        return False
+        if key != "dnd-srd-2024" or row[1] == source_sha256:
+            return False
+        drop_source(db, key)
     start = time.time()
     print(f"building {key} from {os.path.basename(origin)}", flush=True)
     seen_titles = set()
@@ -557,8 +605,11 @@ def build_source(db, key, label, topic, origin, docs_iter):
     db.execute("BEGIN")
     try:
         db.execute("DELETE FROM sources WHERE key=?", (key,))  # leftover from an interrupted run
-        source_id = db.execute("INSERT INTO sources(key, label, topic, origin) VALUES(?,?,?,?)",
-                               (key, label, topic, os.path.basename(origin))).lastrowid
+        edition, source_type = SOURCE_METADATA.get(key, ("", ""))
+        source_id = db.execute(
+            "INSERT INTO sources(key, label, topic, origin, edition, source_type, source_sha256) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (key, label, topic, os.path.basename(origin), edition, source_type, source_sha256)).lastrowid
         writer = SourceWriter(db, source_id, key, label)
         copies = set()  # sites serve some pages at several addresses (CDC's Yellow Book under every country)
         for title, url, text in docs_iter:
@@ -615,7 +666,9 @@ def main():
     for key, (label, topic, sub) in PDF_SOURCES.items():
         folder = os.path.join(RAW_DIR, sub)
         if os.path.exists(os.path.join(folder, "manifest.json")):
-            changed |= build_source(db, key, label, topic, folder, manual_docs(folder))
+            docs = dnd_srd_docs(folder) if key == "dnd-srd-2024" else manual_docs(folder)
+            source_sha256 = dnd_srd_manifest(folder)["sha256"] if key == "dnd-srd-2024" else ""
+            changed |= build_source(db, key, label, topic, folder, docs, source_sha256=source_sha256)
     # WikiMed before Wikipedia so medical articles keep WikiMed as their source.
     order = sorted(ZIM_SOURCES, key=lambda k: (k != "wikipedia_en_medicine_nopic", k == "wikipedia_en_top1m_nopic"))
     for prefix in order:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Try the Survival LLM in this folder as the Mac app, before it ships.
+"""Try the DnD Rules Assistant in this folder as the Mac app, before it ships.
 
-  bin/dev             open "Survival LLM Dev": the Mac app running the code in this folder as it is now.
+  bin/dev             open "DnD Rules Assistant Dev": the Mac app running the code in this folder as it is now.
                       If it is already open, it restarts, so it picks up your changes.
   bin/dev --fresh     open it the way a brand-new person sees it: no library, memory, files or settings (your AI
                       models are still there). Every --fresh start begins from nothing again.
@@ -10,7 +10,7 @@
   bin/dev --new-user --keep  (or --fresh --keep) open that copy again as you left it, instead of from nothing: to
                       see a setup you quit halfway carry on
   bin/dev --release   build the Mac app exactly as it ships (packaging/build.sh mac) and run that build instead
-  bin/dev --rebuild   build Survival LLM Dev again before opening it
+  bin/dev --rebuild   build DnD Rules Assistant Dev again before opening it
   bin/dev --test no-answer       force a case, to try it with a real model: every answer comes out blank, so the
   bin/dev --test think-limit=60  app's second try runs; or its reasoning stops after 60 tokens
   bin/dev --own-engine  start its own copy of the AI engine (as on a Mac without Ollama), to see Quit stop it
@@ -18,8 +18,8 @@
   bin/dev reset       delete its settings, memory and files
   bin/dev log         follow its log
 
-Survival LLM Dev keeps its own settings, memory and files (in ~/Library/Application Support/Survival LLM Dev), so an
-installed Survival LLM is left alone; it shares the library and the AI models. It never updates itself, and a Dev
+DnD Rules Assistant Dev keeps its own settings, memory and files (in ~/Library/Application Support/DnD Rules Assistant Dev), so an
+installed DnD Rules Assistant is left alone; it shares the library and the AI models. It never updates itself, and a Dev
 badge and the line at the bottom of its window say which branch and commit it runs. It is in ~/Applications, so
 Spotlight opens it too, running the code as it is at that moment.
 """
@@ -35,12 +35,12 @@ import urllib.request
 
 REPO = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 HOME = os.path.expanduser("~")
-DEV_APP = os.path.join(HOME, "Applications", "Survival LLM Dev.app")
-RELEASE_APP = os.path.join(REPO, "dist", "mac", "Survival LLM.app")
-PROFILE = os.path.join(HOME, "Library", "Application Support", "Survival LLM Dev")
+DEV_APP = os.path.join(HOME, "Applications", "DnD Rules Assistant Dev.app")
+RELEASE_APP = os.path.join(REPO, "dist", "mac", "DnD Rules Assistant.app")
+PROFILE = os.path.join(HOME, "Library", "Application Support", "DnD Rules Assistant Dev")
 FRESH = os.path.join(PROFILE, "fresh")  # --fresh's settings and library, emptied at each --fresh start
-LOGS = {DEV_APP: os.path.join(HOME, "Library", "Logs", "Survival LLM Dev.log"),
-        RELEASE_APP: os.path.join(HOME, "Library", "Logs", "Survival LLM.log")}
+LOGS = {DEV_APP: os.path.join(HOME, "Library", "Logs", "DnD Rules Assistant Dev.log"),
+        RELEASE_APP: os.path.join(HOME, "Library", "Logs", "DnD Rules Assistant.log")}
 
 
 def git(*args):
@@ -59,7 +59,7 @@ def running(profile):
         with open(os.path.join(profile, "server.json")) as f:
             state = json.load(f)
         with urllib.request.urlopen(f"http://127.0.0.1:{state['port']}/ping", timeout=2) as resp:
-            if json.load(resp).get("app") == "survival-llm":
+            if json.load(resp).get("app") == "dnd-5.5e-llm":
                 return state["port"], state["pid"]
     except (OSError, ValueError, KeyError):
         pass
@@ -99,12 +99,12 @@ def stop():
 
 
 def build(force):
-    """Build Survival LLM Dev when it is missing, older than the build script or launcher, or when asked to."""
+    """Build DnD Rules Assistant Dev when it is missing, older than the build script or launcher, or when asked to."""
     plist = os.path.join(DEV_APP, "Contents", "Info.plist")
     sources = [os.path.join(REPO, "packaging", name) for name in ("build.sh", "launcher.c")]
     if not force and os.path.exists(plist) and all(os.path.getmtime(s) <= os.path.getmtime(plist) for s in sources):
         return
-    print("Building Survival LLM Dev (about a minute)...", flush=True)
+    print("Building DnD Rules Assistant Dev (about a minute)...", flush=True)
     subprocess.run([os.path.join(REPO, "packaging", "build.sh"), "dev"], check=True)
 
 
@@ -185,7 +185,7 @@ def main():
         settings.setdefault("files_dir", os.path.join(FRESH, "files"))
         with open(path, "w") as f:
             json.dump(settings, f, indent=1)
-    print(f"Opening {'the release build' if app == RELEASE_APP else 'Survival LLM Dev'}: {label()}"
+    print(f"Opening {'the release build' if app == RELEASE_APP else 'DnD Rules Assistant Dev'}: {label()}"
           + (" (the same fresh copy, as you left it)" if fresh and "--keep" in args
              else " (new user: no library, models, memory, files or settings)" if "--new-user" in args
              else " (fresh: no library, memory, files or settings)" if fresh else "")

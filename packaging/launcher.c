@@ -1,4 +1,4 @@
-// Survival LLM's Mac launcher: runs the bundled Python inside this process, so macOS treats it as the app
+// D&D Rules Assistant's Mac launcher: runs bundled Python inside this process, so macOS treats it as the app
 // (its own Dock icon, name and menu) instead of as "Python". build.sh compiles it into Contents/MacOS.
 // Compiled with -DSURVIVAL_LLM_DEV, it is the dev copy's (bin/dev): its own log, and settings from dev.env.
 #include <Python.h>
@@ -10,16 +10,16 @@
 #include <sys/stat.h>
 
 #ifdef SURVIVAL_LLM_DEV
-#define LOG_NAME "Survival LLM Dev.log"
+#define LOG_NAME "DnD Rules Assistant Dev.log"
 #else
-#define LOG_NAME "Survival LLM.log"
+#define LOG_NAME "DnD Rules Assistant.log"
 #endif
 
 int main(int argc, char **argv) {
     char exe[PATH_MAX], real[PATH_MAX], res[PATH_MAX], home[PATH_MAX], script[PATH_MAX], log[PATH_MAX];
     uint32_t size = sizeof exe;
     if (_NSGetExecutablePath(exe, &size) != 0 || !realpath(exe, real)) return 1;
-    *strrchr(real, '/') = '\0';                                  // .../Survival LLM.app/Contents/MacOS
+    *strrchr(real, '/') = '\0';                                  // .../DnD Rules Assistant.app/Contents/MacOS
     snprintf(res, sizeof res, "%s/../Resources", real);
     snprintf(home, sizeof home, "%s/python", res);
     snprintf(script, sizeof script, "%s/app/app/server.py", res);

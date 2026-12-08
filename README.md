@@ -1,64 +1,61 @@
-# Survival LLM
+# D&D 2024 Rules Assistant
 
-A free AI assistant and survival library that runs entirely on your own computer and works with no
-internet. Ask it how to keep food safe in a blackout, treat a burn or purify water: it searches a
-local library of medical, emergency, how-to and encyclopedia articles first, and can search online
-when uncertain, when current information is needed, or when asked to search online. It shows you the exact local passages and web links
-used in its answer.
+A local-AI assistant interface for questions about the 2024 fifth-edition Dungeons & Dragons rules. The 2024 rules are
+a revised ruleset, distinct from the 2014 fifth-edition rules. Tell the assistant which edition you mean and verify
+answers against the source you use.
 
-- **Local, with online search.** The AI model and library live on your computer, and the app works with the internet off. Online search is enabled by default, requires a Tavily API key, and sends search queries to Tavily.
-- **Shows its sources.** Answers list the local articles and linked web results they used; click a local article to read it yourself, cited passage highlighted, with its license. Ask "where did you get that?" and it opens the source.
-- **Shows its reasoning.** Show reasoning, under each answer, opens what the AI thought before it answered, step by step, with the local and online searches and articles it read in between. It stays hidden until you click it.
-- **Yours to adjust.** The Instructions button shows the instructions the AI gets before you ask anything (the app adds today's date, the names of your files and your Memory notes after them); edit them any time.
-- **Add your own files.** Your files, at the top, takes PDFs, Word documents, EPUB ebooks, web pages and text files (drop them on the window or choose them), so the AI can search your generator's manual, your medicines or other useful files too.
-- **Remembers you.** Tell it your daughter is allergic to penicillin or that you have a Honda generator, and it saves a short note so later chats know it too; each answer shows what it saved, with a button to undo it.
-- **Updates itself.** Check for updates, at the bottom of the window, looks for a new version (it also looks once a day while it runs, by fetching one small file from the project's web page; nothing about your question is sent there).
-- **Built for emergencies.** About 1.5 million articles (500,000 in the smaller download): about 930,000 of Wikipedia's most-read articles, WikiMed, MedlinePlus, a UK medicines guide, WikEM, Ready.gov, AmeriCorp. and more.
+## Rules coverage and sources
 
-## Internet search
+The official 2024 rulebooks are **not included**, and the app catalog currently has no downloadable D&D rules pack.
+The intended redistributable rules source is the 2024 System Reference Document 5.2.1 (SRD), published at
+[D&D Beyond's SRD page](https://www.dndbeyond.com/srd) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The SRD is a limited reference, not the complete rulebooks; even when available, it does not provide complete rules
+coverage. See [SOURCES.md](SOURCES.md) for source and attribution details. Without a relevant indexed source, an answer
+may come from the model's general knowledge and may be incorrect or describe the wrong rules version.
 
-The model searches the local library first, then may search the web when it is uncertain, the question needs current information, or you explicitly ask it to search online. Create a free account at [Tavily](https://app.tavily.com/), then enter its API key using **Online search** in the app. Tavily's free plan offers 1,000 credits per month without a credit card; a basic search uses one credit. Search queries are sent to Tavily. The key is stored locally in the app settings directory; protect your computer account and backups accordingly.
+Use **Your files** to import local PDF, Word, EPUB, HTML, Markdown, CSV, or text references that you are entitled to
+use. Imported material is indexed on this computer and can be searched with any installed library. Answers can show
+passages and sources the model used; inspect the source yourself, check its edition and publication details, and do
+not treat a citation as proof that the answer is correct. The app cannot import material you do not provide or fill
+gaps in unavailable coverage.
 
-For terminal use, set `TAVILY_API_KEY` in the environment. This overrides the key saved in the app. To disable web search:
+Dungeons & Dragons and related marks are the property of Wizards of the Coast LLC. This independent project is not
+affiliated with or endorsed by Wizards of the Coast. Do not redistribute copyrighted rulebook files; follow the
+license and terms for every source you import.
 
-```bash
-export ENABLE_WEB_SEARCH=0
-```
+## Local AI and online queries
 
-To use Brave instead, configure its API key:
+The application uses a locally running model. Model and general-library setup may require downloads; those downloads
+do not provide official D&D rules content. The UI also supports importing personal reference files and inspecting
+retrieved passages.
 
-```bash
-export ENABLE_WEB_SEARCH=1
-export WEB_SEARCH_PROVIDER=brave
-export BRAVE_API_KEY=your_key_here
-```
+Online search is a separate, optional source and requires a configured provider. Before a query is sent, the server
+emits a `web_approval` request and the UI displays its provider and exact query in an editable prompt. The UI sends
+the decision to `/api/web-search/approve`; only an explicit approval sends the query, and cancel denies it. The UI
+never auto-approves. If the approval service or provider is unavailable, the search cannot proceed.
 
-## Install
+## Campaigns and journals
 
-Do this while you have internet. After that, it needs none. Setup takes 20 minutes to about 2½ hours, depending on
-your computer and internet speed (the biggest AI model is 80 GB); you only click for about 5 minutes.
+Use **Campaigns** to create local campaigns and keep world entries, house rules and session journals. DM-only records
+are excluded from player-view searches, exports and chat context. The view is a spoiler control, not authentication:
+anyone with access to this computer can switch views or read the database. Players can edit player-visible session
+records; DMs can manage all records.
 
-**Mac** (Apple Silicon, macOS 14 Sonoma or newer)
-1. Download `Survival-LLM-mac.zip` and double-click it to unzip. Move **Survival LLM** to Applications if you like.
-2. Double-click **Survival LLM**. The first time, macOS says it can't verify the app, because it isn't sold through
-   Apple. Click **Done**, open **System Settings > Privacy & Security**, scroll down to "Survival LLM was blocked",
-   click **Open Anyway**, and confirm with your password. You only do this once.
+To turn an AI answer into a draft, select a campaign and view, ask a question, then enter a record title in Campaigns
+and choose **Propose last AI answer**. Review and approve it before it becomes canon. Conflicting edits prevent approval
+or undo rather than silently overwriting changes. Export a campaign backup and import it as a new campaign.
 
-**Windows** (10 or 11, 64-bit)
-1. Download `Survival-LLM-windows.zip`, right-click it and choose **Extract All**. (Running it from inside the zip doesn't work.)
-2. Open the extracted **Survival LLM** folder and double-click **Survival LLM.bat**. If Windows says it protected
-   your PC, click **More info**, then **Run anyway**.
+Campaign chats use visible campaign records but not global Memory or Your files, because those have no campaign
+visibility labels. Each campaign question starts a fresh model context; save relevant facts in records for later
+questions. With the rules pack deferred, use a non-campaign chat with permitted imports for source-backed rules lookup.
 
-**Then** the app opens in its own window and walks you through setup:
-1. **AI engine:** built into the Mac app. On Windows, one click downloads it (Ollama, 1.6 GB).
-2. **AI model:** it suggests the best one for your computer's memory (below) and downloads it.
-3. **Library:** "Everything" (8.8 GB download) or "Essentials" (1.3 GB, without Wikipedia and iFixit).
+## Building
 
-**Free disk space needed:** the model's size plus 5 GB, plus about 27 GB while the full library installs
-(21 GB once installed), or about 10 GB for Essentials (3 GB once installed).
+On macOS with Xcode command-line tools, `packaging/build.sh` builds the platform packages under `dist/`. The build
+includes the application runtime, not licensed D&D rule content. Package names and app identity use DnD Rules
+Assistant branding. Automatic package updates are not available; distribute builds manually.
 
 ## License
 
-Code: MIT ([LICENSE](LICENSE)). Library content keeps the license of its source ([SOURCES.md](SOURCES.md)).
-
-AI models make mistakes. Every answer shows its sources so you can check.
+Application code: MIT ([LICENSE](LICENSE)). Third-party data and libraries retain their own licenses. Consult each
+source's license before importing or sharing it. This assistant can make mistakes; check the underlying sources.

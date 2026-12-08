@@ -1,4 +1,4 @@
-// Survival LLM front end: chat with a local model, show what it searched and read, open its sources.
+// D&D 2024 Rules Assistant front end: chat with a local model and inspect its sources.
 const token = document.querySelector('meta[name="token"]').content;
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -15,7 +15,6 @@ let busy = null;           // AbortController while an answer streams
 let pollTimer = null;
 let readerRequest = 0;     // ignore stale article loads
 let lastFocus = null;      // where focus returns when the reader closes
-let restarting = false;    // an update is installing; the app will restart
 const narrow = () => window.matchMedia("(max-width: 820px)").matches;
 
 class StaleTab extends Error {}
@@ -27,7 +26,7 @@ async function api(path, opts = {}) {
 }
 function showStale() {
   if ($("stale")) return;
-  document.body.insertAdjacentHTML("afterbegin", `<div id="stale" class="banner" role="alert">Survival LLM was restarted.
+  document.body.insertAdjacentHTML("afterbegin", `<div id="stale" class="banner" role="alert">The assistant was restarted.
     <button type="button" class="primary" onclick="location.reload()">Reload this page</button></div>`);
 }
 // Kept per settings folder: a dev copy's fresh profile (bin/dev --fresh) starts without the normal copy's choices.
@@ -110,7 +109,7 @@ function md(src) {
 const nameOf = (model) => (state?.models.find((m) => m.model === model)?.name) || model || "none yet";
 const jobFor = (key) => state?.downloads.find((d) => d.key === key);
 const activeJobs = () => (state?.downloads || []).filter((d) => ["starting", "downloading", "unpacking"].includes(d.status));
-const isReady = () => state && state.ollama && state.models.length && state.library;
+const isReady = () => state && state.ollama && state.models.length;
 const isLoaded = (model) => !!model && (state?.loaded || []).includes(model.replace(/:latest$/, ""));
 
 async function loadStatus() {
@@ -118,12 +117,7 @@ async function loadStatus() {
     state = await (await api("/api/status")).json();
   } catch (err) {
     if (err instanceof StaleTab) return;
-    if (restarting) {  // the new version starts in a few seconds (with a new page token, so this page then asks to reload)
-      setStatus("warn", "Restarting into the new version…");
-      pollTimer = setTimeout(loadStatus, 2000);
-      return;
-    }
-    setStatus("off", "Survival LLM has stopped. Open the app again.");
+    setStatus("off", "The assistant has stopped. Open it again to continue.");
     return;
   }
   const installed = state.models.map((m) => m.model);
@@ -163,14 +157,16 @@ function renderStatus() {
       ? (s.ollama_starting ? "Starting the AI engine…"
         : `The AI engine (Ollama) isn't running · <button class="link" type="button" id="status-start">Start it</button>`)
       : "Setup not finished: the AI engine is needed");
-  } else if (!s.models.length || !s.library) {
-    const missing = [!s.models.length && "an AI model", !s.library && "the library"].filter(Boolean).join(" and ");
-    setStatus("warn", s.library || s.models.length ? `Setup not finished: needs ${missing}` : "Not set up yet");
+  } else if (!s.models.length) {
+    setStatus("warn", "Setup not finished: needs an AI model");
+  } else if (!s.library) {
+    setStatus("warn", s.my_files?.ready ? "Local AI ready · personal references available"
+      : "Local AI ready · no rules library installed");
   } else if (s.warming.includes(currentModel)) {
     setStatus("warn", `Getting ${esc(nameOf(currentModel))} ready…`);
   } else {
     const mine = s.my_files?.ready ? ` + ${s.my_files.ready.toLocaleString()} of your files` : "";
-    setStatus("on", `Ready to use without internet · <button class="link" type="button" id="status-library"
+    setStatus("on", `Local AI and reference library ready · <button class="link" type="button" id="status-library"
       title="Switch libraries or move the library">${s.library.articles.toLocaleString()} articles</button>${mine}`);
   }
 }
@@ -275,7 +271,7 @@ function modelRows(container, { onlyFitting = false } = {}) {
       row.dataset.key = m.model;
       row.innerHTML = `<div class="mr-main"><div class="mr-title">${esc(m.name)}
         ${current ? '<span class="badge inuse">In use</span>' : ""}</div>
-        <div class="mr-meta">${m.tested ? "Another copy of a model listed above." : "Not tested with Survival LLM; answers may be worse."}</div></div>
+        <div class="mr-meta">${m.tested ? "Another copy of a model listed above." : "Not tested with this assistant; answers may be worse."}</div></div>
         <div class="mr-action"><button type="button" class="ghost" ${current ? "disabled" : ""}>${current ? "In use" : "Use this"}</button></div>`;
       row.querySelector("button").onclick = (e) => selectModel(m.model, e.currentTarget);
       container.appendChild(row);
@@ -288,8 +284,8 @@ function renderModels() {
   const engine = state.engine?.running;
   els.modelsIntro.textContent = `This ${state.machine.os} computer has ${state.machine.ram_gb} GB of memory (RAM) and `
     + `${state.disk_free_gb} GB of free disk space. Bigger models know more but need more memory and are slower. `
-    + "Download while you have internet, and leave Survival LLM open until it finishes; an interrupted download picks up where it left off."
-    + (engine ? ` AI engine: Ollama ${engine.version}, ${engine.ours ? "built into Survival LLM" : "the Ollama app running on this computer"}.` : "");
+    + "Download while you have internet, and leave the assistant open until it finishes; an interrupted download picks up where it left off."
+    + (engine ? ` AI engine: Ollama ${engine.version}, ${engine.ours ? "built into the assistant" : "the Ollama app running on this computer"}.` : "");
   modelRows(els.modelsList);
 }
 function openModels() {
@@ -320,8 +316,8 @@ function renderLibraryMissing(setupShown) {
   const html = s.library_away
     ? `The library isn't where it was: <code>${esc(s.library_dir)}</code>. If it's on a drive, plug the drive in.
        <button class="link" type="button" id="missing-library">Library window</button>`
-    : `No library yet, so answers come from the AI's memory alone, with no sources to check.
-       <button class="link" type="button" id="missing-library">Get the library</button>`;
+    : `No D&amp;D rules library is installed yet. Add permitted references under Your files to check rules answers.
+       <button class="link" type="button" id="missing-library">Library options</button>`;
   if (note.dataset.sig === html) return;
   note.dataset.sig = html;
   note.innerHTML = html;
@@ -353,11 +349,11 @@ let choice = { pack: null, model: null };   // what is picked on the setup scree
 let needs = { library: false, ai: false };  // what the setup screen offers to download
 let moreModels = false;                     // "Other AI models" is open
 
-function progressHTML(job, doing, label) {  // the Updates window's downloads
+function progressHTML(job, doing, label) {  // setup and reference-library downloads
   const pct = job.total ? Math.round((job.completed / job.total) * 100) : 0;
   return `<p>${job.status === "unpacking" ? "Unpacking… (a few minutes)" : doing}</p>
     <progress max="100" value="${pct}" aria-label="${label}"></progress>
-    <p class="meta">${job.total ? `${(job.completed / 1e9).toFixed(1)} of ${(job.total / 1e9).toFixed(1)} GB · ` : ""}Leave Survival LLM open until it finishes. If it gets interrupted, start it again and it picks up where it left off.</p>`;
+    <p class="meta">${job.total ? `${(job.completed / 1e9).toFixed(1)} of ${(job.total / 1e9).toFixed(1)} GB · ` : ""}Leave the assistant open until it finishes. If it gets interrupted, start it again and it picks up where it left off.</p>`;
 }
 function sizeText(gb) { return `${gb >= 10 ? Math.round(gb) : (+gb).toFixed(1)} GB`; }
 function timeText(seconds) {
@@ -418,7 +414,7 @@ function chooseView(s) {
     }).join("");
   } else {
     lib = s.packs_error === "unavailable"
-      ? `<p>The list of libraries isn't available right now (the download site answered, but without it). It checks again every minute.</p>`
+      ? `<p>A downloadable D&amp;D rules library is not available yet. You can import permitted reference files after setup.</p>`
       : s.packs_error === "offline"
       ? `<p>Connect to the internet to download the library; this page notices on its own when you're online. If you have a
         library folder already (from a USB stick, say), choose it with Keep it somewhere else below.</p>`
@@ -453,7 +449,7 @@ function chooseView(s) {
       + (others.length ? `<details class="ob-more" id="ob-more"${open ? " open" : ""}><summary>${best ? "Other AI models" : "The AI models"}
           (${others.length})</summary>${others.map(modelOption).join("")}</details>` : "");
     if (!s.ollama_installed && !s.engine?.downloadable) {
-      ai = `<p>Survival LLM uses the free Ollama app to run the AI on this computer. Install it while you have internet:
+      ai = `<p>The assistant uses the free Ollama app to run the AI on this computer. Install it while you have internet:
         <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a>. Setup carries on by
         itself once Ollama is running.</p>` + ai;
     } else if (engineGB) {
@@ -474,12 +470,12 @@ function chooseView(s) {
     lib += `<p class="ob-where meta">It will be kept in <code>${esc(s.library_dir)}</code>.
       <button class="link" type="button" id="ob-where">Keep it somewhere else</button></p>`;
   }
-  return `<div class="ob-hero"><h1>Set up Survival LLM</h1>
-      <p>Survival LLM is an AI that runs on this computer. It answers from an offline library of medical, emergency and
-        how-to articles, and can search online when uncertain, when current information is needed, or when asked if you add a Tavily API key. Online
-        searches send queries to Tavily. It shows you where each answer came from. Download both once, while you have internet; after
-        that it works with none. If you quit halfway, it picks up where it left off the next time you open it.</p></div>
-    ${part(1, "The library", needs.library ? "What the AI looks things up in. You can read it yourself, too." : "", lib, !needs.library)}
+  return `<div class="ob-hero"><h1>Set up the D&amp;D 2024 Rules Assistant</h1>
+      <p>This setup prepares the local AI; it does not include the official rulebooks, and no downloadable D&amp;D rules
+        pack is currently available in the catalog. For rules answers, import references you are entitled to use and
+        check cited passages. The 2024 rules are revised fifth-edition rules, distinct from the 2014 rules; verify your
+        sources match the edition you intend. Online searches require a provider key and pause for your approval.</p></div>
+    ${part(1, "Local reference library", needs.library ? "The currently available library is not a D&amp;D rules source." : "", lib, !needs.library)}
     ${part(2, "The AI", needs.ai ? "Runs on this computer and writes the answers. Bigger ones know more and make fewer mistakes." : "",
       ai, !needs.ai && !aiUnknown)}
     ${downloadGB || waitEngine ? `<div class="ob-go"><button class="primary big" type="button" id="ob-start"${ready ? "" : " disabled"}>${label}</button>${note}</div>` : ""}`;
@@ -554,14 +550,14 @@ function progressView(s) {
   const firstOpen = p.steps.find((x) => !x.done);
   const tip = library?.done && p.steps.some((x) => x.kind === "model" && !x.done)
     ? `<p class="ob-tip">The library is ready, so you can already search it yourself while the AI downloads.</p>` : "";
-  return `<div class="ob-hero"><h1>Setting up Survival LLM</h1></div>
+  return `<div class="ob-hero"><h1>Setting up the D&amp;D 2024 Rules Assistant</h1></div>
     <section class="ob-part">
       <progress max="100" value="${p.pct}" aria-label="Setup download, ${p.pct}%"></progress>
       <p class="ob-total"><strong>${p.pct}%</strong> · ${gbText(p.done)} of ${gbText(p.total)}${speed}${left}</p>
       <ul class="ob-steps">${p.steps.map((x) => stepLine(s, x, x === firstOpen, p.rate)).join("")}</ul>
     </section>
     ${tip}
-    <p class="meta ob-foot">Leave Survival LLM open, with the computer plugged in if you can. If the internet drops or the
+    <p class="meta ob-foot">Leave the assistant open, with the computer plugged in if you can. If the internet drops or the
       computer sleeps, it carries on by itself; if you quit, it picks up where it left off the next time you open it.
       <button class="link" type="button" id="ob-change">${isArmed("change") ? "Click again to stop the download and choose again" : "Change what to download"}</button></p>`;
 }
@@ -590,7 +586,7 @@ function renderSetup() {
   els.welcome.hidden = show || chatting;
   renderLibraryMissing(show);
   const libraryNote = s.models.length && !s.library && chatting  // before a chat, the note at the top says it
-    ? "The library isn't downloaded yet, so answers come from the AI's memory alone, with no sources to check." : "";
+    ? "No rules library is installed. Import permitted references to check rules answers." : "";
   if (libraryNote || els.composerNote.dataset.setup) {
     els.composerNote.textContent = libraryNote;
     els.composerNote.hidden = !libraryNote;
@@ -599,7 +595,7 @@ function renderSetup() {
   if (!show) {
     if (sawSetup && isReady()) {  // a setup this page watched just finished
       $("ready-note").hidden = false;
-      announce("Setup is done. Survival LLM now works without internet.");
+      announce("AI setup is done. D&D rules coverage depends on the sources you add.");
       sawSetup = false;
     }
     setupSig = ""; els.setup.innerHTML = "";
@@ -664,7 +660,7 @@ function renderLibrary() {
   let html = lib
     ? `<h3>${lib.pack ? `${esc(packName(lib.pack))} is installed` : "Your library"}</h3>
        <p>${lib.articles.toLocaleString()} articles from ${lib.sources} sources.</p>`
-    : `<h3>No library yet</h3><p>Pick one below. Until then the AI answers from its memory alone, with no sources to check.</p>`;
+    : `<h3>No library yet</h3><p>No downloadable D&amp;D rules pack is available. You can import permitted references under Your files.</p>`;
   html += `<p class="meta">Kept in <code>${esc(s.library_dir)}</code></p>`;
   if (busyJob(move)) {
     html += progressHTML(move, "Moving the library to the new folder…", "Library move");
@@ -673,7 +669,7 @@ function renderLibrary() {
     if (libraryNote) html += `<p class="${libraryNote.error ? "error" : "meta"}">${esc(libraryNote.text)}</p>`;
     html += `<p class="lib-actions">${lib ? `<button class="ghost" type="button" id="lib-show">Show the folder</button> ` : ""}
       <button class="ghost" type="button" id="lib-move"${otherBusy ? " disabled" : ""}>${lib ? "Move it…" : "Keep it somewhere else…"}</button></p>
-      <p class="meta">${lib ? "Move it to another folder or an external drive. If that folder already holds a library, Survival LLM uses that one instead." : "Pick where the library goes before you download it, an external drive for instance."}</p>`;
+      <p class="meta">${lib ? "Move it to another folder or an external drive. If that folder already holds a library, the assistant uses that one instead." : "Pick where the library goes before you download it, an external drive for instance."}</p>`;
   }
   const others = (s.packs || []).filter((p) => p.id !== lib?.pack);
   for (const p of others) {
@@ -740,7 +736,7 @@ async function moveLibrary() {
     const resp = await api("/api/library/move", { method: "POST", body: JSON.stringify({ folder }) });
     const out = await resp.json().catch(() => ({}));
     if (!resp.ok) libraryNote = { text: out.error || "Couldn't move the library.", error: true };
-    else if (out.existing) libraryNote = { text: "That folder already had a library, so Survival LLM uses it now." };
+    else if (out.existing) libraryNote = { text: "That folder already had a library, so the assistant uses it now." };
     else if (out.same) libraryNote = { text: "The library is already there." };
   } catch { return; }
   librarySig = setupSig = "";
@@ -773,9 +769,69 @@ function setBusy(controller) {
   els.send.classList.toggle("stop", !!controller);
   els.send.setAttribute("aria-label", controller ? "Stop the answer" : "Send question");
 }
+const webApprovalDialog = $("web-approval-dialog");
+async function requestWebApproval(ev, signal) {
+  if (!ev.id || typeof ev.query !== "string" || typeof ev.provider !== "string") {
+    throw new Error("The server sent an incomplete online-search approval request.");
+  }
+  const query = $("web-approval-query"), provider = $("web-approval-provider");
+  const error = $("web-approval-error"), status = $("web-approval-status");
+  const approve = $("web-approval-approve"), cancel = $("web-approval-cancel");
+  query.value = ev.query;
+  provider.textContent = ev.provider;
+  error.hidden = true;
+  error.textContent = "";
+  status.textContent = "Waiting for your decision.";
+  if (!webApprovalDialog.open) webApprovalDialog.showModal();
+  query.focus();
+  return new Promise((resolve) => {
+    let submitting = false;
+    const finish = (approved) => {
+      if (submitting) return;
+      submitting = true;
+      approve.disabled = cancel.disabled = true;
+      query.disabled = true;
+      error.hidden = true;
+      status.textContent = "Sending your decision…";
+      api("/api/web-search/approve", {
+        method: "POST",
+        body: JSON.stringify({ id: ev.id, approved, query: query.value }),
+      }).then(async (resp) => {
+        const result = await resp.json().catch(() => ({}));
+        if (!resp.ok || result.error || result.ok === false) {
+          throw new Error(result.error || `Approval request failed (${resp.status}).`);
+        }
+        signal?.removeEventListener("abort", onAbort);
+        webApprovalDialog.removeEventListener("cancel", onDialogCancel);
+        webApprovalDialog.close();
+        resolve(approved);
+      }).catch((err) => {
+        error.textContent = err instanceof StaleTab
+          ? "The assistant was restarted. Reload the page before responding to this request."
+          : err.message || "Couldn't send your decision. Try again.";
+        error.hidden = false;
+        status.textContent = "";
+        submitting = false;
+        query.disabled = false;
+        approve.disabled = cancel.disabled = false;
+      });
+    };
+    const onAbort = () => finish(false);
+    const onDialogCancel = (event) => {
+      event.preventDefault();
+      finish(false);
+    };
+    approve.onclick = () => finish(true);
+    cancel.onclick = () => finish(false);
+    webApprovalDialog.addEventListener("cancel", onDialogCancel);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
 function newChat() {
   if (busy) busy.abort();
   conversation = null;
+  lastCampaignAnswer = null;
   for (const m of [...els.messages.querySelectorAll(".msg")]) m.remove();
   els.welcome.hidden = false;
   if (!els.reader.hidden) hideReader();  // the article belonged to the old chat
@@ -785,7 +841,7 @@ function sourceButton(source, how, strong) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "chip" + (strong ? " read" : "");
-  b.innerHTML = `${esc(source.title)} <span class="src">· ${esc(source.source)}</span>${source.official ? ' <span class="official" title="Published by a government or health agency. They do not endorse this app.">Official</span>' : ""}`;
+  b.innerHTML = `${esc(source.title)} <span class="src">· ${esc(source.source)}</span>${source.official ? ' <span class="official" title="Official source; verify its edition and context.">Official</span>' : ""}`;
   b.onclick = () => openArticle(source.id, how, b);
   return b;
 }
@@ -805,6 +861,8 @@ async function ask(text) {
   if (!currentModel) { await loadStatus(); if (!currentModel) { needModel(text); return; } }
   els.composerNote.hidden = true;
   const model = currentModel;
+  const chatScope = { ...campaignScope };
+  lastCampaignAnswer = null;
   const firstLoad = !isLoaded(model);
   els.welcome.hidden = true;
   addMessage("user", `<div class="bubble">${esc(text)}</div>`);
@@ -913,7 +971,8 @@ async function ask(text) {
     }
     const resp = await api("/api/chat", {
       method: "POST", signal: busy.signal,
-      body: JSON.stringify({ conversation, model, message: text, reasoning: els.reasoning.value, length: els.length.value }),
+      body: JSON.stringify({ conversation, model, message: text, reasoning: els.reasoning.value, length: els.length.value,
+        ...chatScope }),
     });
     if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).error || `error ${resp.status}`);
     for await (const ev of events(resp)) {
@@ -935,6 +994,11 @@ async function ask(text) {
       else if (ev.type === "memory") changes.push(showRemembered(remembered, ev));
       else if (ev.type === "memory_failed") memoryNote(remembered, "Couldn't update memory this time.");
       else if (ev.type === "memory_unchanged") memoryNote(remembered, "Memory didn't change. You can edit it yourself:", true);
+      else if (ev.type === "web_approval") {
+        const approved = await requestWebApproval(ev, busy.signal);
+        note(approved ? `Approved online search to ${ev.provider}: “${$("web-approval-query").value}”`
+          : `Canceled online search to ${ev.provider}.`);
+      }
       else if (ev.type === "search" || ev.type === "web_search") note(lookupLabel(ev));
       else if (ev.type === "read") note(lookupLabel(ev), ev.id, "The answer used this part");
       else if (ev.type === "show") {
@@ -955,6 +1019,10 @@ async function ask(text) {
         thinkSetting = ev.think;  // whether it was asked to reason first, for when it didn't
         reasonStatus(true);  // its reasoning for the answer is complete (the memory step's isn't shown)
         answer = ev.unfinished ? ev.answer || "" : ev.answer || answer;  // unfinished: what streamed isn't an answer
+        if (chatScope.campaign_id && !ev.unfinished && !ev.cut_off && answer
+            && chatScope.campaign_id === campaignScope.campaign_id && chatScope.role === campaignScope.role) {
+          lastCampaignAnswer = { ...chatScope, answer };
+        }
         render();
         showSources(sourcesEl, ev);
         const secs = Math.round((Date.now() - started) / 1000);
@@ -1221,7 +1289,7 @@ $("close-models").onclick = () => els.dialog.close();
 
 // ---------- the person's own files ----------
 const FILE_TYPES = [".pdf", ".docx", ".odt", ".epub", ".html", ".htm", ".txt", ".md", ".markdown", ".csv"];
-const CANT_READ = "Survival LLM can't read this kind of file. It reads PDF, Word, EPUB, web pages and text files.";
+const CANT_READ = "The assistant can't read this kind of file. It reads PDF, Word, EPUB, web pages and text files.";
 const filesDialog = $("files-dialog");
 let myFiles = null;        // last /api/myfiles
 let filesTimer = null, filesSig = "", filesChecks = 0, adding = 0;
@@ -1285,7 +1353,7 @@ async function sendFile(file, how = "") {  // how: "" (ask if the name is taken)
     else if (out.replaced) fileNotes.push({ text: `Replaced ${out.replaced} with the new version. The old one is in the ${trashName()}.` });
     else addedNames.push(out.name);
   } catch (err) {
-    if (!(err instanceof StaleTab)) fileNotes.push({ error: true, text: `${file.name}: couldn't add it. Is Survival LLM still running?` });
+    if (!(err instanceof StaleTab)) fileNotes.push({ error: true, text: `${file.name}: couldn't add it. Is the assistant still running?` });
   } finally {
     adding--;
     renderFiles();
@@ -1336,7 +1404,7 @@ $("files-move").onclick = async () => {
   const resp = await api("/api/myfiles/folder", { method: "POST", body: JSON.stringify({ folder }) }).catch(() => null);
   const out = resp ? await resp.json().catch(() => ({})) : {};
   $("files-move-status").textContent = !resp ? "" : resp.ok
-    ? "Survival LLM now searches the files in that folder. The files in the old folder stay where they were."
+    ? "The assistant now searches the files in that folder. The files in the old folder stay where they were."
     : out.error || "Couldn't use that folder.";
   $("files-move-status").className = resp && !resp.ok ? "error" : "meta";
   filesSig = "";
@@ -1366,116 +1434,13 @@ document.addEventListener("drop", (e) => {
     ({ error: true, text: `${name} is a folder. To add a whole folder, click Open the folder and put it there.` })));
 });
 
-// ---------- updates ----------
-const updatesDialog = $("updates-dialog");
-let updateReport = null, updateChecking = false, updatesSig = "";
-const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" });
-const size = (gb) => (Number(gb) < 1 ? `${Math.round(Number(gb) * 1000)} MB` : `${Number(gb)} GB`);
-let updateError = "";
-
+// ---------- version display ----------
 function renderVersion() {
   $("version-line").hidden = !state.version;
-  $("version-text").textContent = `Survival LLM ${state.version}` + (state.dev ? ` · dev copy: ${state.dev}` : "");
+  $("version-text").textContent = `Version ${state.version}` + (state.dev ? ` · dev copy: ${state.dev}` : "");
   $("dev-badge").hidden = !state.dev;  // a copy for trying changes before they ship (bin/dev)
   $("dev-badge").title = state.dev ? `Dev copy: ${state.dev}` : "";
-  const app = state.update?.app, lib = state.update?.library;
-  $("updates-btn").textContent = app || lib ? "Update available" : "Check for updates";
-  // A new version of the app first; after that (or once it's dismissed), a newer library, which is optional: the one
-  // installed keeps working, and Not now hides the offer until the next library comes out.
-  const showApp = app && recall("update-dismissed") !== app;
-  const showLib = !showApp && lib && !busyJob(jobFor(`library:${lib.id}`)) && recall("library-dismissed") !== lib.version;
-  $("update-banner").hidden = !showApp && !showLib;
-  $("update-banner").dataset.kind = showApp ? "app" : showLib ? "library" : "";
-  if (showApp) $("update-banner").querySelector(".update-text").textContent = `Survival LLM ${app} is available.`;
-  if (showLib) {
-    $("update-banner").querySelector(".update-text").textContent = `A newer library is available.`
-      + (lib.notes ? ` ${lib.notes}` : "") + ` It's a ${size(lib.gb)} download, and yours keeps working until it's in.`;
-  }
-  if (updatesDialog.open) renderUpdates();
 }
-
-async function openUpdates(check) {
-  updatesSig = "";
-  if (!updatesDialog.open) updatesDialog.showModal();
-  updateChecking = true;
-  renderUpdates();
-  try { updateReport = await (await api(`/api/updates${check ? "?check=1" : ""}`)).json(); } catch { /* shown below */ }
-  updateChecking = false;
-  renderUpdates();
-  loadStatus();
-}
-
-function renderUpdates() {
-  const r = updateReport;
-  const busy = (job) => job && ["starting", "downloading", "unpacking"].includes(job.status);
-  let html;
-  if (updateChecking) html = `<p class="meta">Checking for updates…</p>`;
-  else if (!r) html = `<p class="error">Couldn't check for updates. Is Survival LLM still running?</p>`;
-  else {
-    html = r.failed ? `<p class="error">The last update couldn't be installed (${esc(r.failed)}). You still have version ${esc(r.version)}.</p>` : "";
-    const job = jobFor("app-update");
-    if (r.app) {
-      const a = r.app;
-      html += `<h3>Survival LLM ${esc(a.version)} is available</h3>
-        <p class="meta">You have ${esc(r.version)}.${a.date ? ` Released ${esc(day(a.date))}.` : ""} ${size(a.gb)} download.</p>`;
-      if (Array.isArray(a.notes) && a.notes.length) html += `<ul class="notes">${a.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>`;
-      if (busy(job)) html += progressHTML(job, `Downloading Survival LLM ${esc(a.version)}`, "Update download");
-      else if (job?.status === "done") html += `<p>Installed. Survival LLM is restarting into the new version…</p>`;
-      else if (a.blocker) html += `<p>${esc(a.blocker)}</p>
-        <p><a href="${esc(r.download_page)}" target="_blank" rel="noopener">Get the new version from the website</a></p>`;
-      else html += `${job?.status === "error" || updateError ? `<p class="error">${esc(updateError || job.error)}</p>` : ""}
-        <button class="primary" type="button" id="install-update">Update now</button>
-        <p class="meta">Survival LLM downloads the new version, closes, and opens again a few seconds later. Your AI models,
-          library, files and settings stay as they are.</p>`;
-    } else if (r.error) {
-      html += `<p>${r.error === "offline" ? "Couldn't check for updates (no internet?)." : "Couldn't check for updates right now."}
-        Survival LLM works fine without them. You have version ${esc(r.version)}.</p>`;
-    } else {
-      html += `<p>You have the latest version of Survival LLM (${esc(r.version)}).</p>`;
-    }
-    if (r.library) {
-      const lib = jobFor(`library:${r.library.id}`);
-      html += `<h3>A newer library is available</h3>${r.library.notes ? `<p>${esc(r.library.notes)}</p>` : ""}
-        <p class="meta">${esc(r.library.label)}, from ${esc(day(r.library.version))}.</p>`;
-      if (busy(lib)) html += progressHTML(lib, "Downloading the new library", "Library update");
-      else if (lib?.status === "done") html += `<p>Your library is up to date.</p>`;
-      else html += `${lib?.status === "error" ? `<p class="error">${esc(lib.error)}</p>` : ""}
-        <button class="ghost" type="button" id="update-library">Update the library (${esc(size(r.library.gb))})</button>
-        <p class="meta">Your current library keeps working until the new one is ready, and your own files stay.</p>`;
-    }
-    if (state?.library) html += `<p class="meta">To switch between Essentials and Everything, or move the library:
-      <button class="link" type="button" id="updates-library">Library window</button>.</p>`;
-    if (r.checked) html += `<p class="meta">Last checked ${esc(new Date(r.checked * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))}.</p>`;
-  }
-  if (html === updatesSig) return;  // rebuilding an unchanged window would knock keyboard focus off its buttons
-  updatesSig = html;
-  $("updates-body").innerHTML = html;
-  if ($("install-update")) $("install-update").onclick = installUpdate;
-  if ($("update-library")) $("update-library").onclick = () => startLibraryDownload(r.library.id);
-  if ($("updates-library")) $("updates-library").onclick = () => { updatesDialog.close(); openLibrary(); };
-}
-
-async function installUpdate() {
-  updateError = "";
-  try {
-    const resp = await api("/api/update/app", { method: "POST", body: "{}" });
-    if (resp.ok) restarting = true;
-    else updateError = (await resp.json()).error || "The update couldn't start. Try again.";
-  } catch { return; }
-  renderUpdates();
-  loadStatus();
-}
-
-$("updates-btn").onclick = () => openUpdates(true);
-$("close-updates").onclick = () => updatesDialog.close();
-updatesDialog.onclick = (e) => { if (e.target === updatesDialog) updatesDialog.close(); };
-$("banner-update").onclick = () => openUpdates(false);
-$("banner-dismiss").onclick = () => {
-  if ($("update-banner").dataset.kind === "library") remember("library-dismissed", state?.update?.library?.version || "");
-  else remember("update-dismissed", state?.update?.app || "");
-  $("update-banner").hidden = true;
-  renderVersion();  // the library's offer can show next
-};
 
 // ---------- memory: the AI's notes about the person, viewable and editable ----------
 const memoryDialog = $("memory-dialog");
@@ -1535,8 +1500,8 @@ async function saveMemory(text, done) {
     $("memory-status").textContent = done + kept + dropped;
   } catch (err) {
     $("memory-status").textContent = err instanceof StaleTab
-      ? "Not saved: Survival LLM restarted. Copy your edits, then reload the page."
-      : "Couldn't save. Is Survival LLM still running?";
+      ? "Not saved: the assistant restarted. Copy your edits, then reload the page."
+      : "Couldn't save. Is the assistant still running?";
   }
   memoryCount();
 }
@@ -1560,7 +1525,7 @@ $("memory-writes").onchange = async (e) => {
       : "The AI won't add or change notes now. It still reads the ones here.";
   } catch (err) {
     e.target.checked = !on;
-    if (!(err instanceof StaleTab)) $("memory-status").textContent = "Couldn't change that. Is Survival LLM still running?";
+    if (!(err instanceof StaleTab)) $("memory-status").textContent = "Couldn't change that. Is the assistant still running?";
   }
 };
 
@@ -1612,7 +1577,7 @@ async function savePrompt(body, done) {
     $("prompt-text").value = p.custom || promptDefault;
     $("prompt-status").textContent = done;
   } catch {
-    $("prompt-status").textContent = "Couldn't save. Is Survival LLM still running?";
+    $("prompt-status").textContent = "Couldn't save. Is the assistant still running?";
   }
 }
 $("prompt-save").onclick = () => {
@@ -1627,7 +1592,7 @@ $("quit").onclick = async (e) => {
   try { await api("/api/quit", { method: "POST", body: "{}" }); } catch { /* already stopped */ }
   clearTimeout(pollTimer);
   document.body.innerHTML = `<div class="welcome" style="max-width:640px;margin:10vh auto;padding:0 16px">
-    <h1>Survival LLM has stopped.</h1><p>You can close this window. Open Survival LLM again to start it.</p></div>`;
+    <h1>The assistant has stopped.</h1><p>You can close this window. Open the D&amp;D 2024 Rules Assistant again to start it.</p></div>`;
 };
 loadStatus();
 els.input.focus();

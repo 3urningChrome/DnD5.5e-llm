@@ -29,9 +29,7 @@ check("web search is enabled by default", web_search.enabled())
 check("default search provider is Tavily", web_search.provider_name() == "tavily")
 prompt = core.system_prompt(None)
 check("prompt offers online search by default when local sources are absent",
-      "search_web only if you are uncertain" in prompt
-      and "the question needs current information" in prompt
-      and "do not search online" in prompt, prompt)
+      "each query requires the person's approval" in prompt, prompt)
 os.environ["ENABLE_WEB_SEARCH"] = "0"
 check("prompt does not claim online search is available when disabled",
       "search_web" not in core.system_prompt(None), core.system_prompt(None))
@@ -105,7 +103,7 @@ with patch("urllib.request.urlopen", return_value=Response('<form id="challenge-
 searches, tool_lists = [], []
 
 
-def fake_search(query):
+def fake_search(query, provider=None):
     searches.append(query)
     return [{"title": "Emergency guidance", "url": "https://example.test/guidance",
              "snippet": "Use current official guidance."}]
@@ -125,7 +123,8 @@ web_search.search_web = fake_search
 core._stream = fake_stream
 messages = [{"role": "system", "content": prompt},
             {"role": "user", "content": "What is the current official emergency guidance?"}]
-events = list(core.chat_events("granite", None, messages, caps={"tools"}))
+events = list(core.chat_events("granite", None, messages, caps={"tools"},
+                               approve_web=lambda query, provider: query))
 done = next(event for event in events if event["type"] == "done")
 check("web search tool is provided to a tool-capable model",
       any(tool["function"]["name"] == "search_web" for tool in tool_lists[0]), tool_lists)
@@ -154,7 +153,8 @@ def fake_nudge_stream(model, messages, tools, think, options):
 
 core._stream = fake_nudge_stream
 messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "Look up current emergency orders."}]
-events = list(core.chat_events("granite", None, messages, caps={"tools"}))
+events = list(core.chat_events("granite", None, messages, caps={"tools"},
+                               approve_web=lambda query, provider: query))
 check("explicit lookup request without a local library is nudged to online search",
       any(event.get("type") == "retry" and event.get("why") == "web_search" for event in events)
       and searches == ["current emergency orders"], events)
@@ -185,7 +185,8 @@ def fake_library_stream(model, messages, tools, think, options):
 
 core._stream = fake_library_stream
 messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "Search online for emergency orders."}]
-events = list(core.chat_events("granite", Library(), messages, caps={"tools"}))
+events = list(core.chat_events("granite", Library(), messages, caps={"tools"},
+                               approve_web=lambda query, provider: query))
 done = next(event for event in events if event["type"] == "done")
 check("explicit online request is not satisfied by a local search alone",
       any(event.get("type") == "retry" and event.get("why") == "web_search" for event in events)
@@ -196,7 +197,7 @@ check("web-only results do not claim no sources were opened",
 for results, error in [([], None), (None, "Provider unavailable")]:
     tool_lists.clear()
 
-    def failed_or_empty(query):
+    def failed_or_empty(query, provider=None):
         if error:
             raise RuntimeError(error)
         return results
@@ -204,7 +205,9 @@ for results, error in [([], None), (None, "Provider unavailable")]:
     web_search.search_web = failed_or_empty
     core._stream = fake_stream
     messages = [{"role": "system", "content": prompt}, {"role": "user", "content": "Current guidance?"}]
-    done = next(event for event in core.chat_events("granite", None, messages, caps={"tools"}) if event["type"] == "done")
+    done = next(event for event in core.chat_events("granite", None, messages, caps={"tools"},
+                                                    approve_web=lambda query, provider: query)
+                if event["type"] == "done")
     check("empty or failed online searches remain distinguishable",
           done["web_searches"] == [{"query": "official emergency guidance", "error": error, "result_count": 0}]
           and done["web_results"] == [], done)

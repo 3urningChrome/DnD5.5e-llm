@@ -16,13 +16,13 @@ REPO = os.path.dirname(HERE)
 
 RELEASE_REPO = os.environ.get(
     "RELEASE_REPO",
-    "3urningChrome/survival-llm-Internet-enabled",
+    "3urningChrome/DnD5.5e-llm",
 )
 RELEASES = f"https://github.com/{RELEASE_REPO}/releases/download"
 
 version = open(os.path.join(HERE, "VERSION")).read().strip()
 update = {"version": version, "date": datetime.date.today().isoformat(), "notes": sys.argv[1:]}
-for key, name in (("mac", "Survival-LLM-Web-Enabled-mac.zip"), ("windows", "Survival-LLM-Web-Enabled-windows.zip")):
+for key, name in (("mac", "DnD-Rules-Assistant-mac.zip"), ("windows", "DnD-Rules-Assistant-windows.zip")):
     path = os.path.join(REPO, "dist", name)
     digest = hashlib.sha256()
     with open(path, "rb") as f:

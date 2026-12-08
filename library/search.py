@@ -7,15 +7,15 @@ import sys
 
 
 def app_dir():
-    """The app's settings folder (app/server.py keeps its settings, memory and indexes there)."""
+    """The app's settings folder; retain the old environment override for existing installs and tests."""
     if os.environ.get("SURVIVAL_LLM_APP_DIR"):
         return os.environ["SURVIVAL_LLM_APP_DIR"]
     home = os.path.expanduser("~")
     if sys.platform == "darwin":
-        return os.path.join(home, "Library", "Application Support", "Survival LLM")
+        return os.path.join(home, "Library", "Application Support", "DnD 5.5e LLM")
     if os.name == "nt":
-        return os.path.join(os.environ.get("APPDATA", home), "Survival LLM")
-    return os.path.join(home, ".survival-llm")
+        return os.path.join(os.environ.get("APPDATA", home), "DnD 5.5e LLM")
+    return os.path.join(home, ".dnd-5.5e-llm")
 
 
 def chosen_folder(key):
@@ -32,42 +32,28 @@ def default_library():
     """Where a new library goes: out of sight, with the app's other data (issue #9). On a Mac the ".noindex" keeps
     Spotlight from indexing a million articles; on Windows it goes in the local (not roaming) app data folder."""
     if os.name == "nt":
-        return os.path.join(os.environ.get("LOCALAPPDATA") or app_dir(), "Survival LLM", "Library")
+        return os.path.join(os.environ.get("LOCALAPPDATA") or app_dir(), "DnD 5.5e LLM", "Library")
     return os.path.join(app_dir(), "Library.noindex" if sys.platform == "darwin" else "Library")
 
 
 def _find_library():
-    """$SURVIVAL_LLM_LIBRARY; else the folder picked in the app; else a library in ~/Survival LLM Library (where
-    libraries went before 0.4) or the library.noindex next to this code; else the place for a new one."""
-    if os.environ.get("SURVIVAL_LLM_LIBRARY"):  # an explicit choice wins, even before anything is installed
+    """Use an explicit override or chosen folder; never auto-discover the former Survival LLM library."""
+    if os.environ.get("SURVIVAL_LLM_LIBRARY"):  # explicit override retained for existing installs and tests
         return os.environ["SURVIVAL_LLM_LIBRARY"]
     chosen = chosen_folder("library_dir")
     if chosen:
         return chosen
-    dev = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "library.noindex"))
-    home = os.path.join(os.path.expanduser("~"), "Survival LLM Library")
-    if os.path.exists(home + ".download"):  # an older version's download, not finished: carry on with it there
-        return home
-    for path in (home, dev):
-        if os.path.exists(os.path.join(path, "index.sqlite")):
-            return path
     return default_library()
 
 
 LIB = _find_library()
 DB_PATH = os.path.join(LIB, "index.sqlite")
 TEXT_DIR = os.path.join(LIB, "text")
-TOPICS = ("medical", "emergency", "howto", "repair", "encyclopedia")
-
-# Ranking boost for sources with editorial review over wikiHow and Q&A sites.
-OFFICIAL = ("ready-gov", "cdc-travel", "medlineplus", "nhs-medicines", "military-medicine", "wikem",
-            "medical-library", "water", "post-disaster", "food-prep", "survival-manuals", "first-aid-guides",
-            "usda-canning", "risk")
-AUTHORITY = {**{k: 1.3 for k in OFFICIAL}, "wikipedia": 1.15, "wikimed": 1.15}
+TOPICS = ("medical", "emergency", "howto", "repair", "encyclopedia", "rules")
 # Sources published by a government health/emergency agency, the IFRC or WHO: shown with an "Official" label.
 # (Not the UK medicines guide: the NHS terms say an unrefreshed copy must not be presented as the NHS's.)
 OFFICIAL_LABEL = {"ready-gov", "cdc-travel", "medlineplus", "military-medicine", "survival-manuals",
-                  "first-aid-guides", "usda-canning"}
+                  "first-aid-guides", "usda-canning", "dnd-srd-2024"}
 
 STOPWORDS = set("""a about above after again against all am an and any are as at be because been before being below
 between both but by can could did do does doing down during each few for from further had has have having he her here
@@ -103,6 +89,13 @@ class Library:
         """Names of the indexed sources, largest first, for telling the model what it can search."""
         return [r[0] for r in self.db.execute("SELECT label FROM sources WHERE done=1 ORDER BY docs DESC")]
 
+    @staticmethod
+    def _is_official(key, edition, source_type, source_sha256):
+        if key == "dnd-srd-2024":
+            return (edition == "SRD 5.2.1" and source_type == "official_rules"
+                    and re.fullmatch(r"[a-f0-9]{64}", source_sha256 or "") is not None)
+        return key in OFFICIAL_LABEL
+
     def _read(self, file_id, offset, length):
         return self._read_bytes(file_id, offset, length).decode("utf-8", "replace")
 
@@ -128,8 +121,7 @@ class Library:
             "SELECT p.id, d.id, d.title, s.label, s.topic, d.file_id, p.offset, p.length, s.key, d.offset, d.length "
             f"FROM passages p JOIN docs d ON d.id = p.doc_id JOIN sources s ON s.id = d.source_id "
             f"WHERE p.id IN ({marks})", list(rank))}
-        # BM25 ranks are negative (lower is better), so a weight above 1 moves a source up.
-        order = sorted(info, key=lambda pid: rank[pid] * AUTHORITY.get(info[pid][8], 1.0))
+        order = sorted(info, key=lambda pid: rank[pid])
         results, seen_docs, shown = [], set(), set()
         for pid in order:
             r = info[pid]
@@ -141,12 +133,14 @@ class Library:
                 continue
             shown.add(body)
             text = self._read(r[5], r[6], r[7])
-            results.append({"id": pid, "title": r[2], "source": r[3], "official": r[8] in OFFICIAL_LABEL,
-                            "snippet": _snippet(text, words)})
+            edition, source_type, source_sha256 = self._source_metadata(r[8])
+            official = self._is_official(r[8], edition, source_type, source_sha256)
+            results.append({"id": pid, "title": r[2], "source": r[3], "official": official,
+                            "official_2024": official and r[8] == "dnd-srd-2024",
+                            "edition": edition, "source_type": source_type, "snippet": _snippet(text, words)})
             if scores:
                 low = f"{r[2]} {text}".lower()
-                results[-1].update(score=rank[pid] * AUTHORITY.get(r[8], 1.0),
-                                   matched=sum(w[:5] in low for w in words))
+                results[-1].update(score=rank[pid], matched=sum(w[:5] in low for w in words))
             if len(results) >= limit:
                 break
         return results
@@ -159,6 +153,7 @@ class Library:
         if not row:
             return None
         doc_id, title, label, url, file_id, key = row
+        edition, source_type, source_sha256 = self._source_metadata(key)
         parts, size, next_id = [], 0, None
         for pid, offset, length in self.db.execute(
                 "SELECT id, offset, length FROM passages WHERE doc_id=? AND id>=? ORDER BY id", (doc_id, passage_id)):
@@ -167,8 +162,10 @@ class Library:
                 break
             parts.append(self._read(file_id, offset, length))
             size += length
-        return {"title": title, "source": label, "url": url, "official": key in OFFICIAL_LABEL,
-                "text": "\n\n".join(parts), "next_id": next_id}
+        official = self._is_official(key, edition, source_type, source_sha256)
+        return {"title": title, "source": label, "url": url, "official": official,
+                "official_2024": official and key == "dnd-srd-2024",
+                "edition": edition, "source_type": source_type, "text": "\n\n".join(parts), "next_id": next_id}
 
 
     def document(self, passage_id):
@@ -180,12 +177,25 @@ class Library:
         if not row:
             return None
         doc_id, title, label, url, file_id, start, length, key = row
+        edition, source_type, source_sha256 = self._source_metadata(key)
         raw = self._read_bytes(file_id, start, length)
         parts = [{"id": pid, "text": raw[off - start:off - start + n].decode("utf-8", "replace")}
                  for pid, off, n in self.db.execute(
                      "SELECT id, offset, length FROM passages WHERE doc_id=? ORDER BY id", (doc_id,))]
-        return {"doc_id": doc_id, "title": title, "source": label, "url": url, "official": key in OFFICIAL_LABEL,
-                "license": self.license(key), "focus": passage_id, "parts": parts}
+        official = self._is_official(key, edition, source_type, source_sha256)
+        return {"doc_id": doc_id, "title": title, "source": label, "url": url, "official": official,
+                "official_2024": official and key == "dnd-srd-2024",
+                "edition": edition, "source_type": source_type, "license": self.license(key),
+                "focus": passage_id, "parts": parts}
+
+    def _source_metadata(self, key):
+        """Return source metadata when present, while remaining compatible with older and MyFiles indexes."""
+        try:
+            row = self.db.execute(
+                "SELECT edition, source_type, source_sha256 FROM sources WHERE key=?", (key,)).fetchone()
+        except sqlite3.OperationalError:
+            return "", "", ""
+        return (row[0] or "", row[1] or "", row[2] or "") if row else ("", "", "")
 
     def license(self, key):
         """The source's license line, from libraries built since licenses were kept ('' before that)."""

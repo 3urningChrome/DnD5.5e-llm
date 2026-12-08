@@ -5,51 +5,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="token" content="{{TOKEN}}">
 <meta name="profile" content="{{PROFILE}}">
-<title>Survival LLM</title>
+<title>D&amp;D 2024 Rules Assistant</title>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <header class="top">
-  <div class="brand"><span class="logo" aria-hidden="true"></span>Survival LLM<span id="dev-badge" class="dev-badge" hidden>Dev</span></div>
+  <div class="brand"><span class="logo" aria-hidden="true"></span>D&amp;D 2024 Rules Assistant<span id="dev-badge" class="dev-badge" hidden>Dev</span></div>
   <div class="status" id="status">Starting…</div>
   <div class="controls">
     <button id="model-btn" class="ghost model-btn" type="button" title="Choose which AI model answers">
       Model: <strong id="model-name">none yet</strong> <span aria-hidden="true">▾</span>
     </button>
     <button id="library-btn" class="ghost" type="button">Search library</button>
+    <button id="campaign-btn" class="ghost" type="button">Campaigns</button>
     <button id="files-btn" class="ghost" type="button" title="Add your own documents for the AI to search">Your files</button>
     <button id="memory-btn" class="ghost" type="button" title="See and edit what the AI remembers about you">Memory</button>
     <button id="prompt-btn" class="ghost" type="button" title="See and edit the instructions the AI follows">Instructions</button>
-    <button id="web-search-btn" class="ghost" type="button">Online search</button>
+    <button id="web-search-btn" class="ghost" type="button">Online search settings</button>
     <button id="new-chat" class="ghost" type="button">New chat</button>
-    <button id="quit" class="ghost" type="button" title="Stop Survival LLM">Quit</button>
+    <button id="quit" class="ghost" type="button" title="Stop the assistant">Quit</button>
   </div>
 </header>
 
 <main id="layout" class="layout">
   <section class="chat" aria-label="Chat">
-    <div id="update-banner" class="update-banner" hidden role="status">
-      <span class="update-text"></span>
-      <button id="banner-update" class="primary" type="button">See what's new</button>
-      <button id="banner-dismiss" class="ghost icon" type="button" aria-label="Not now">✕</button>
-    </div>
     <div id="messages" class="messages">
       <div id="setup" class="setup" hidden></div>
       <div id="welcome" class="welcome">
-        <p id="ready-note" class="ready-note" hidden>✓ Setup is done. Survival LLM now works without internet.</p>
+        <p id="ready-note" class="ready-note" hidden>✓ AI setup is complete. D&amp;D rules coverage depends on the sources you add.</p>
         <p id="library-missing" class="library-missing" hidden></p>
-        <h1>Ask anything. No internet needed.</h1>
-        <p>A local AI looks things up in an offline library of medical, emergency, how-to and encyclopedia
-          articles. When uncertain, when current information is needed, or when you ask, it can search online using your Tavily API key, sending search queries to Tavily.
-          It tells you where each answer came from. Click a source to read it yourself. Add your own
-          documents with <strong>Your files</strong> at the top, and it searches those too. It remembers what you tell it
-          about yourself between chats; see and edit that in <strong>Memory</strong>.</p>
+        <h1>Your D&amp;D 2024 rules assistant</h1>
+        <p>Ask about the 2024 fifth-edition rules. The official rulebooks are not bundled, and a downloadable D&amp;D rules
+          pack is not currently available in the app catalog. The limited <a href="https://www.dndbeyond.com/srd"
+          target="_blank" rel="noopener">2024 SRD 5.2.1</a> is available under CC BY 4.0, but is not a full rulebook.
+          Answers can only draw on sources available to this app.
+          Import material you are entitled to use with
+          <strong>Your files</strong>; check each answer's cited passages against your chosen source. The app
+          does not establish complete rules coverage, and a missing source means the answer may rely on the AI's
+          general knowledge instead. Before an online query is sent, the assistant will show its exact text and
+          provider and wait for your approval. Use <strong>Campaigns</strong> to keep world and session notes locally.</p>
         <p class="using" id="using" hidden></p>
         <div class="examples">
-          <button type="button" class="example">The power is out. How long is the food in my fridge safe?</button>
-          <button type="button" class="example">Where can I safely run a generator?</button>
-          <button type="button" class="example">How do I make tap water safe to drink?</button>
-          <button type="button" class="example">Someone burned their hand on the stove. What do I do?</button>
+          <button type="button" class="example">In the 2024 rules, how does the Help action work?</button>
+          <button type="button" class="example">What does the 2024 rules text say about a long rest?</button>
+          <button type="button" class="example">Compare these two imported sources on the Grappled condition.</button>
+          <button type="button" class="example">Which source supports your answer, and what passage should I check?</button>
         </div>
       </div>
     </div>
@@ -76,8 +76,7 @@
         <button type="submit" id="send" aria-label="Send question">Send</button>
       </div>
       <p id="length-note" class="length-note" role="note" hidden></p>
-      <p class="footnote">AI can make mistakes. Check the sources.<span id="version-line" hidden> · <span id="version-text"></span>
-        · <button id="updates-btn" class="link" type="button">Check for updates</button></span></p>
+      <p class="footnote">AI can make mistakes. Check cited sources and confirm which rules edition they describe.<span id="version-line" hidden> · <span id="version-text"></span></span></p>
     </form>
   </section>
 
@@ -101,13 +100,56 @@
   <p class="meta" id="models-intro"></p>
   <div id="models-list"></div>
 </dialog>
+<dialog id="campaign-dialog" class="dialog wide" aria-labelledby="campaign-title">
+  <div class="dialog-head">
+    <h2 id="campaign-title">Campaigns</h2>
+    <button id="campaign-close" class="ghost icon" type="button" aria-label="Close">✕</button>
+  </div>
+  <p class="meta">Views reduce spoilers but do not protect files from someone using this computer.
+    Campaign chats use visible campaign records, not global files or memory. Each question starts a new AI context.</p>
+  <div class="campaign-row">
+    <label>Campaign <select id="campaign-select"></select></label>
+    <label>View <select id="campaign-role"><option value="dm">DM</option><option value="player">Player</option></select></label>
+  </div>
+  <div class="campaign-row">
+    <label>New campaign <input id="campaign-name" maxlength="200"></label>
+    <button id="campaign-create" class="ghost" type="button">Create</button>
+    <button id="campaign-export" class="ghost" type="button">Export</button>
+    <label class="ghost">Import backup <input id="campaign-import" type="file" accept=".json,application/json"></label>
+  </div>
+  <p id="campaign-status" role="status" aria-live="polite"></p>
+  <section id="campaign-content" hidden>
+    <h3>World and journal records</h3>
+    <label>Search records <input id="campaign-search" type="search"></label>
+    <ul id="campaign-records" class="campaign-list"></ul>
+    <form id="campaign-record-form">
+      <h4 id="campaign-form-title">New record</h4>
+      <div class="campaign-row">
+        <label>Type <select id="campaign-kind"><option value="entity">World entry</option><option value="session">Session / journal</option><option value="house_rule">House rule</option></select></label>
+        <label>Visibility <select id="campaign-visibility"><option value="dm">DM only</option><option value="player">Player visible</option></select></label>
+        <label>Title <input id="campaign-record-title" maxlength="200" required></label>
+      </div>
+      <label for="campaign-record-notes">Notes</label>
+      <textarea id="campaign-record-notes" rows="5"></textarea>
+      <div class="campaign-row">
+        <button class="primary" type="submit">Save record</button>
+        <button id="campaign-record-reset" class="ghost" type="button">New record</button>
+        <button id="campaign-propose-answer" class="ghost" type="button">Propose last AI answer</button>
+      </div>
+    </form>
+    <h3>Proposed changes</h3>
+    <p class="meta">Proposals are drafts until approved. Changes can be undone if the record has not changed since approval.</p>
+    <ul id="campaign-proposals" class="campaign-list"></ul>
+  </section>
+</dialog>
 <dialog id="web-search-dialog" class="dialog" aria-labelledby="web-search-title">
   <div class="dialog-head">
-    <h2 id="web-search-title">Online search</h2>
+    <h2 id="web-search-title">Online search settings</h2>
     <button id="close-web-search" class="ghost icon" type="button" aria-label="Close">✕</button>
   </div>
-  <p>Get a free API key from <a href="https://app.tavily.com/" target="_blank" rel="noopener">Tavily</a>
-    and paste it here. Tavily receives your search queries. The key is stored on this computer.</p>
+  <p>Configure the Tavily provider with a key from <a href="https://app.tavily.com/" target="_blank" rel="noopener">Tavily</a>.
+    The key is stored on this computer. An online query is not sent until you review the exact query and provider
+    in a separate approval prompt.</p>
   <label for="tavily-key">Tavily API key</label>
   <input id="tavily-key" type="password" autocomplete="off" spellcheck="false">
   <div class="prompt-actions">
@@ -116,12 +158,27 @@
     <button id="web-search-save" class="primary" type="button">Save key</button>
   </div>
 </dialog>
+<dialog id="web-approval-dialog" class="dialog" aria-labelledby="web-approval-title">
+  <div class="dialog-head">
+    <h2 id="web-approval-title">Approve online search?</h2>
+  </div>
+  <p class="meta">This query will be sent to the provider only if you approve it. You can edit the query before deciding.</p>
+  <p class="approval-provider">Provider: <strong id="web-approval-provider"></strong></p>
+  <label for="web-approval-query">Exact query to send</label>
+  <textarea id="web-approval-query" rows="3" spellcheck="true"></textarea>
+  <p id="web-approval-error" class="error" role="alert" hidden></p>
+  <div class="prompt-actions">
+    <span id="web-approval-status" class="meta" aria-live="polite"></span>
+    <button id="web-approval-cancel" class="ghost" type="button">Cancel search</button>
+    <button id="web-approval-approve" class="primary" type="button">Approve and search</button>
+  </div>
+</dialog>
 <dialog id="prompt-dialog" class="dialog wide" aria-labelledby="prompt-title">
   <div class="dialog-head">
     <h2 id="prompt-title">AI instructions</h2>
     <button id="close-prompt" class="ghost icon" type="button" aria-label="Close">✕</button>
   </div>
-  <p class="meta">Survival LLM gives the AI these instructions at the start of every conversation. Change them to change
+  <p class="meta">D&amp;D 2024 Rules Assistant gives the AI these instructions at the start of every conversation. Change them to change
     how it answers. Your version applies to every model, from your next question; Reset brings back the original.
     After these, the app adds today's date, the names of your files and the AI's notes about you (see Memory).</p>
   <textarea id="prompt-text" class="prompt-text" spellcheck="false" aria-label="AI instructions"></textarea>
@@ -136,9 +193,9 @@
     <h2 id="files-title">Your files</h2>
     <button id="close-files" class="ghost icon" type="button" aria-label="Close">✕</button>
   </div>
-  <p class="meta">Add your own documents and the AI searches them along with the library: manuals for your generator or
-    medical devices, prescriptions, your family's emergency plan, notes. PDF, Word, EPUB, web pages and text files.
-    They stay on this computer.</p>
+  <p class="meta">Import local rules references and notes for the AI to search. The official 2024 rules are not bundled;
+    import only material you are entitled to use. PDF, Word, EPUB, web pages and text files are supported. Imported
+    files stay on this computer.</p>
   <div id="dropzone" class="dropzone">
     <p>Drop files here, or</p>
     <button id="choose-files" class="primary" type="button">Choose files</button>
@@ -165,9 +222,8 @@
     <h2 id="memory-title">Memory</h2>
     <button id="close-memory" class="ghost icon" type="button" aria-label="Close">✕</button>
   </div>
-  <p class="meta">What the AI remembers about you between chats: who's in your household, health and medicines, your
-    equipment, what your files are. It reads these at the start of every chat. Edit them here, one note per line.
-    They stay on this computer.</p>
+  <p class="meta">Notes the AI can remember between chats. It reads them at the start of each conversation. Edit them here,
+    one note per line. They stay on this computer.</p>
   <label class="switch"><input type="checkbox" id="memory-writes"> Let the AI add and change notes</label>
   <textarea id="memory-text" class="prompt-text memory-text" spellcheck="true" aria-label="Memory notes, one per line"
     aria-describedby="memory-count" placeholder="Nothing yet. Notes appear here as the AI learns about you, or write your own, one per line. For example: My son Leo (9) has type 1 diabetes."></textarea>
@@ -185,15 +241,9 @@
   </div>
   <div id="library-body" aria-live="polite"></div>
 </dialog>
-<dialog id="updates-dialog" class="dialog" aria-labelledby="updates-title">
-  <div class="dialog-head">
-    <h2 id="updates-title">Updates</h2>
-    <button id="close-updates" class="ghost icon" type="button" aria-label="Close">✕</button>
-  </div>
-  <div id="updates-body" aria-live="polite"></div>
-</dialog>
 <div id="drop-overlay" class="drop-overlay" hidden>Drop to add to Your files</div>
 <div id="announce" class="sr-only" aria-live="polite"></div>
 <script src="/static/app.js"></script>
+<script src="/static/campaign.js"></script>
 </body>
 </html>
