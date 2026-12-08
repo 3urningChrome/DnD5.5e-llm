@@ -1,3 +1,19 @@
 {
- "packs": []
+ "packs": [
+  {
+   "id": "dnd-2024",
+   "label": "D&D 2024 SRD: System Reference Document 5.2.1 (CC BY 4.0) (0.9 MB, 364 articles)",
+   "gb": 0.000865809,
+   "articles": 364,
+   "version": "2026-12-08",
+   "install_bytes": 4389176,
+   "parts": [
+    {
+     "url": "https://github.com/3urningChrome/DnD5.5e-llm/releases/download/library-2026-12-08/library-dnd-2024.zip.000",
+     "bytes": 865809,
+     "sha256": "e233feb93e69c8bd3a28de02be9407a99149de921c92e788cbfdec7a2c49eb27"
+    }
+   ]
+  }
+ ]
 }
