@@ -57,6 +57,11 @@ global Memory and Your files because those have no campaign visibility labels. E
 model context; save relevant facts in records for later questions. If the rules pack is unavailable, use a non-campaign
 chat with permitted imports for source-backed rules lookup.
 
+In a selected campaign, ask the assistant to save a fact to the campaign notes. It adds a new session record and
+confirms the save below its answer; DM-view notes are DM-only and player-view notes are player-visible. You can also
+ask it to save a specific part of its preceding answer. Check and edit saved records in **Campaigns**. This explicit
+campaign-note request is separate from the global Memory setting.
+
 ## Building
 
 The supported release target is Windows 10/11 (64-bit). On Linux, run `bash packaging/build-windows.sh` to build the

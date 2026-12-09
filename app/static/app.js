@@ -1035,6 +1035,20 @@ async function ask(text) {
       else if (ev.type === "memory") changes.push(showRemembered(remembered, ev));
       else if (ev.type === "memory_failed") memoryNote(remembered, "Couldn't update memory this time.");
       else if (ev.type === "memory_unchanged") memoryNote(remembered, "Memory didn't change. You can edit it yourself:", true);
+      else if (ev.type === "campaign_note_check") memoryChecking(msg, true, "Saving campaign note…");
+      else if (ev.type === "campaign_note_saved") {
+        memoryChecking(msg, false);
+        memoryNote(remembered, `Saved campaign note: ${ev.title}.`);
+        announce(`Saved campaign note: ${ev.title}.`);
+      } else if (ev.type === "campaign_note_unchanged") {
+        memoryChecking(msg, false);
+        memoryNote(remembered, "No campaign note saved. Specify what you want to add to the campaign notes.");
+      } else if (ev.type === "campaign_note_failed") {
+        memoryChecking(msg, false);
+        memoryNote(remembered, "Couldn't save the campaign note. Try again or add it in Campaigns.");
+      } else if (ev.type === "campaign_note_incomplete") {
+        memoryNote(remembered, "No campaign note was saved because the answer didn't finish.");
+      }
       else if (ev.type === "web_approval") {
         const approved = await requestWebApproval(ev, busy.signal);
         note(approved ? `Approved online search to ${ev.provider}: “${$("web-approval-query").value}”`
@@ -1049,7 +1063,8 @@ async function ask(text) {
         answer += ev.text;
         if (!queued) { queued = true; requestAnimationFrame(render); }
       } else if (ev.type === "error" && answered) {
-        memoryNote(remembered, "Couldn't update memory this time.");  // the answer itself is fine
+        memoryNote(remembered, chatScope.campaign_id ? "Couldn't save the campaign note this time."
+          : "Couldn't update memory this time.");  // the answer itself is fine
       } else if (ev.type === "error") {
         failed = true;
         meta.textContent = ev.message;
@@ -1092,7 +1107,9 @@ async function ask(text) {
     // Notes go in the meta line: a pending render() would wipe anything added to the answer itself.
     else if (err.name === "AbortError" && answered) {
       failed = false;
-      if (remembered.querySelector(".memory-checking")) memoryNote(remembered, "Stopped updating memory. Anything it already saved is in Memory.", true);
+      if (remembered.querySelector(".memory-checking")) memoryNote(remembered, chatScope.campaign_id
+        ? "Stopped saving the campaign note. Check Campaigns for any saved record."
+        : "Stopped updating memory. Anything it already saved is in Memory.", !chatScope.campaign_id);
     } else if (err.name === "AbortError") { meta.textContent = "Stopped."; stopped = true; }
     else { meta.textContent = `Couldn't get an answer: ${err.message || err}`; meta.classList.add("error"); }
   } finally {
@@ -1165,9 +1182,14 @@ function showSources(el, ev) {
 }
 
 // After the answer, the AI takes a moment to update its notes about the person; Send waits for it.
-function memoryChecking(msg, on) {
+function memoryChecking(msg, on, text = "Updating memory…") {
   msg.querySelector(".memory-checking")?.remove();
-  if (on) msg.querySelector(".remembered").insertAdjacentHTML("beforeend", `<div class="memory-checking">Updating memory…</div>`);
+  if (on) {
+    const status = document.createElement("div");
+    status.className = "memory-checking";
+    status.textContent = text;
+    msg.querySelector(".remembered").appendChild(status);
+  }
 }
 
 function seeMemoryButton() {

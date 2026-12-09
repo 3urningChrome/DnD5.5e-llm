@@ -11,6 +11,7 @@ import urllib.request
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import core
 from app import server
 
 
@@ -202,6 +203,127 @@ class CampaignServerTests(unittest.TestCase):
         self.post("/api/campaign/proposal/undo", {**scope, "proposal_id": proposal["id"]})
         with self.request("/api/campaign/records?" + urllib.parse.urlencode(scope)) as response:
             self.assertEqual(json.load(response), [])
+
+    def test_requested_notes_are_saved_in_selected_campaign_and_view(self):
+        first = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        second = self.post("/api/campaign/create", {"name": "Second", "role": "dm"})["id"]
+        prompts = []
+
+        def fake_chat(model, lib, messages, **kwargs):
+            answer = "The wizard lives in a tower." if messages[-1]["content"].startswith("Tell") else "Understood."
+            yield {"type": "done", "answer": answer}
+
+        def fake_stream(model, messages, tools, think, options):
+            prompts.append(messages[0]["content"])
+            yield {"message": {"content": json.dumps({"title": "Wizard", "notes": "Lives in a tower."})}}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat), \
+             patch.object(core, "_stream", side_effect=fake_stream):
+            for cid, role, message in ((first, "dm", "Tell me about the wizard"),
+                                       (first, "dm", "Save that to the campaign notes"),
+                                       (second, "player", "Remember the wizard lives in a tower")):
+                with self.request("/api/chat", {"model": "model", "message": message,
+                                                "conversation": "note-scope", "campaign_id": cid,
+                                                "role": role}) as response:
+                    stream = response.read().decode()
+                if message.startswith(("Save", "Remember")):
+                    self.assertIn("campaign_note_saved", stream)
+            self.assertEqual(len(prompts), 2)
+            self.assertIn("The wizard lives in a tower.", prompts[0])
+            self.assertNotIn("The wizard lives in a tower.", prompts[1])
+        with server.campaign_store() as store:
+            dm_notes = store.list_records(first, role="dm")
+            self.assertEqual(len(dm_notes), 1)
+            self.assertEqual(dm_notes[0]["data"]["notes"], "Lives in a tower.")
+            self.assertEqual(store.list_records(first, role="player"), [])
+            player_notes = store.list_records(second, role="player")
+            self.assertEqual(len(player_notes), 1)
+            self.assertEqual(player_notes[0]["visibility"], "player")
+
+    def test_unfinished_turn_after_scope_change_does_not_expose_previous_answer(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        prompts = []
+
+        def fake_chat(model, lib, messages, **kwargs):
+            question = messages[-1]["content"]
+            yield {"type": "done", "answer": "Secret dragon" if question == "Secret" else "Done",
+                   "unfinished": question == "Interrupted"}
+
+        def fake_stream(model, messages, tools, think, options):
+            prompts.append(messages[0]["content"])
+            yield {"message": {"content": "null"}}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat), \
+             patch.object(core, "_stream", side_effect=fake_stream):
+            for role, question in (("dm", "Secret"), ("player", "Interrupted"),
+                                   ("player", "Save that to the campaign notes")):
+                with self.request("/api/chat", {"model": "model", "message": question,
+                                                "conversation": "unfinished-scope", "campaign_id": campaign,
+                                                "role": role}) as response:
+                    response.read()
+        self.assertEqual(len(prompts), 1)
+        self.assertNotIn("Secret dragon", prompts[0])
+
+    def test_no_note_on_declined_or_invalid_extraction(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+
+        def fake_chat(model, lib, messages, **kwargs):
+            yield {"type": "done", "answer": "Understood."}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat):
+            for reply, expected in (("null", "campaign_note_unchanged"), ("not JSON", "campaign_note_failed")):
+                with patch.object(core, "_stream", return_value=iter([{"message": {"content": reply}}])):
+                    with self.request("/api/chat", {"model": "model", "message": "Don't save this to campaign notes",
+                                                    "campaign_id": campaign, "role": "dm"}) as response:
+                        self.assertIn(expected, response.read().decode())
+        with server.campaign_store() as store:
+            self.assertEqual(store.list_records(campaign, role="dm"), [])
+
+    def test_requested_current_answer_and_failed_save(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        prompts = []
+
+        def fake_chat(model, lib, messages, **kwargs):
+            yield {"type": "done", "answer": "The inn is named the Blue Dragon."}
+
+        def fake_stream(model, messages, tools, think, options):
+            prompts.append(messages[0]["content"])
+            yield {"message": {"content": '{"title": "Inn", "notes": "Named the Blue Dragon."}'}}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat), \
+             patch.object(core, "_stream", side_effect=fake_stream), \
+             patch.object(server.CampaignStore, "create_record", side_effect=OSError("disk full")):
+            with self.request("/api/chat", {"model": "model", "message": "Name an inn and save it to the notes",
+                                            "campaign_id": campaign, "role": "dm"}) as response:
+                self.assertIn("campaign_note_failed", response.read().decode())
+        self.assertIn("The inn is named the Blue Dragon.", prompts[0])
+        with server.campaign_store() as store:
+            self.assertEqual(store.list_records(campaign, role="dm"), [])
+
+    def test_unfinished_answer_does_not_save_requested_note(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+
+        def fake_chat(model, lib, messages, **kwargs):
+            yield {"type": "done", "answer": "", "cut_off": True}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat), \
+             patch.object(core, "_stream") as stream:
+            with self.request("/api/chat", {"model": "model", "message": "Remember the wizard",
+                                            "campaign_id": campaign, "role": "dm"}) as response:
+                self.assertIn("campaign_note_incomplete", response.read().decode())
+            stream.assert_not_called()
+        with server.campaign_store() as store:
+            self.assertEqual(store.list_records(campaign, role="dm"), [])
 
 
 if __name__ == "__main__":
