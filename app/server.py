@@ -1486,6 +1486,32 @@ def writable(folder):
         return False
 
 
+def update_data_blocker(where, folders=None):
+    """Keep the updater from replacing folders that contain the person's data."""
+    replaced = [where]
+    if os.name == "nt":
+        replaced += [where + ".update", where + ".old"]
+    if folders is None:
+        folders = [("settings", APP_DIR), ("library", LIB), ("Your files", MY_DIR),
+                   ("saved library", search.chosen_folder("library_dir")),
+                   ("saved Your files", search.chosen_folder("files_dir"))]
+    for label, folder in folders:
+        if not folder:
+            continue
+        real = os.path.normcase(os.path.realpath(folder))
+        targets = replaced if label == "settings" else replaced + [os.path.join(APP_DIR, "update")]
+        for target in targets:
+            target = os.path.normcase(os.path.realpath(target))
+            try:
+                inside = os.path.commonpath((real, target)) == target
+            except ValueError:  # different Windows drives
+                inside = False
+            if inside:
+                return (f"The {label} folder ({folder}) is inside a folder the update replaces. "
+                        "Move it outside the app and update folders before updating.")
+    return None
+
+
 def update_blocker():
     """Why this copy can't update itself, as a sentence for the person; None if it can."""
     if DEV:
@@ -1496,6 +1522,9 @@ def update_blocker():
             return ("macOS is running DnD 5.5e LLM from a temporary copy. Move it to your Applications folder (drag it "
                     "there in Finder), open it from there, and check again.")
         return "This copy of DnD 5.5e LLM runs from its source code, so it can't update itself. Update it with git pull."
+    problem = update_data_blocker(where)
+    if problem:
+        return problem
     if not writable(os.path.dirname(where)):
         return "DnD 5.5e LLM can't replace itself in the folder it's in. Download the new version from the website."
     return None
@@ -1540,6 +1569,9 @@ def app_update_worker(key):
         raise RuntimeError("The update was damaged in transit. Try again.")
     _update(key, status="unpacking", completed=pkg["bytes"], total=pkg["bytes"])
     where = install_location()
+    blocker = update_blocker()
+    if blocker:
+        raise RuntimeError(blocker)
     helper = install_mac(zip_path, where) if sys.platform == "darwin" else install_windows(zip_path, where)
     os.remove(zip_path)
     try:
@@ -1918,6 +1950,9 @@ class Handler(BaseHTTPRequestHandler):
             if library_busy():
                 return self._send(409, {"error": "Another library download or move is running. Wait for it to finish."})
             target = library_target(folder)
+            where = install_location()
+            if where and update_data_blocker(where, [("library", target)]):
+                return self._send(400, {"error": "Pick a different folder; the app uses this one for updates."})
             if os.path.realpath(target) == os.path.realpath(LIB):
                 return self._send(200, {"ok": True, "same": True})
             if os.path.exists(os.path.join(target, "index.sqlite")):  # a library already there: read that one
@@ -1930,6 +1965,9 @@ class Handler(BaseHTTPRequestHandler):
             problem = folder_problem(folder)
             real = os.path.realpath(folder)
             lib_real = os.path.realpath(LIB)
+            where = install_location()
+            if not problem and where and update_data_blocker(where, [("Your files", folder)]):
+                problem = "Pick a different folder; the app uses this one for updates."
             if not problem and (real == lib_real or real.startswith(lib_real + os.sep)):
                 problem = "That's inside the library folder, which a library update replaces. Pick another folder."
             elif not problem and lib_real.startswith(real.rstrip(os.sep) + os.sep):
