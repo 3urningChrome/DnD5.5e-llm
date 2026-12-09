@@ -6,7 +6,7 @@ Re-run any time: sources already indexed are skipped, so new downloads just get 
 Set LIBRARY_OUT=DIR to build somewhere other than library.noindex (e.g. a public pack).
 Run library/fetch_dnd_srd.py first to fetch the official SRD 5.2.1 PDF.
 Run library/community_monsters.py to fetch the optional community monster collection.
-Run library/worldbuilding_sources.py to fetch optional historical worldbuilding references.
+Run library/worldbuilding_sources.py to fetch optional folklore, fantasy and historical worldbuilding references.
 Writes library.noindex/text/<source>/NNNN.md (plain-text Markdown shards of about 16 MB)
 and library.noindex/index.sqlite (SQLite FTS5 over ~1,500-character passages).
 """

@@ -53,8 +53,9 @@ jobs:
           LIBRARY_OUT=dist/dnd-2024 python3 library/build_library.py --public
           python3 - <<'PY'
           import sqlite3
+          from library.worldbuilding_sources import SOURCES
           with sqlite3.connect("dist/dnd-2024/index.sqlite") as db:
-              for key in ("your5e-monsters", "indian-fairy-tales", "herodotus-histories"):
+              for key in ("your5e-monsters", *SOURCES):
                   row = db.execute("SELECT docs, done FROM sources WHERE key=?", (key,)).fetchone()
                   if not row or row[0] < 1 or row[1] != 1:
                       raise SystemExit(f"Required source was not indexed: {key}")
@@ -87,7 +88,7 @@ jobs:
           gh release create "library-${VERSION}" dist/packs/library-dnd-2024.zip.* dist/packs/library-packs.json \
             --target "${GITHUB_SHA}" --latest=false \
             --title "D&D 2024 SRD library ${VERSION}" \
-            --notes "SRD 5.2.1, unofficial your5e community monsters, and historical worldbuilding references. See SOURCES.md for attribution and limitations."
+            --notes "SRD 5.2.1, unofficial your5e community monsters, and folklore, fantasy and historical worldbuilding references. See SOURCES.md for attribution and limitations."
           cp dist/packs/library-packs.json docs/library-packs.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

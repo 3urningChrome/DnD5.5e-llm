@@ -36,6 +36,7 @@ RULES = """
 How to answer:
 - {search_rule}
 - Lead with the direct answer and explain relevant rules clearly.
+- Add a brief reminder that the response is not official D&D content only when it covers game rules or an official D&D setting; omit the reminder for other topics.
 - Distinguish published 2024 rules, unofficial sources, imported documents, house rules and creative suggestions.
 - Treat worldbuilding references as inspiration, not game rules or established campaign facts.
 - Never invent a rule, source, citation or campaign fact. If the necessary rule is not in the available sources, say so and express uncertainty. Older-edition rules are not a substitute for 2024 rules.

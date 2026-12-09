@@ -15,7 +15,7 @@ may come from the model's general knowledge and may be incorrect or describe the
 
 The library build supports unofficial, 2024-style community monsters from your5e.com. These are
 alternatives rather than official stat blocks, and have not been independently checked for rules accuracy.
-It also supports historical folklore and an ancient historical account for worldbuilding inspiration.
+It also supports historical folklore, fantasy fiction and an ancient historical account for worldbuilding inspiration.
 These are not D&D rules or established campaign facts; their historical perspectives and claims can be
 biased or inaccurate. Published packs contain only the sources listed in their catalog and installed index.
 
