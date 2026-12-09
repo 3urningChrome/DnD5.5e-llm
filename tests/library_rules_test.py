@@ -496,6 +496,11 @@ class RulesLibraryTests(unittest.TestCase):
             with sqlite3.connect(os.path.join(folder, "index.sqlite")) as db:
                 db.execute("UPDATE sources SET source_sha256=? WHERE key=?", ("b" * 64, "herodotus-histories"))
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            with sqlite3.connect(os.path.join(folder, "index.sqlite")) as db:
+                db.execute("UPDATE sources SET source_sha256=? WHERE key=?",
+                           (worldbuilding_sources.SOURCES["herodotus-histories"]["sha256"], "herodotus-histories"))
+                db.execute("UPDATE sources SET source_sha256=? WHERE key=?", ("b" * 64, "wonderful-wizard-of-oz"))
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
     def test_app_dir_override_is_preserved(self):
         with patch.dict(os.environ, {"DND_LLM_APP_DIR": "/custom/app-data"}):

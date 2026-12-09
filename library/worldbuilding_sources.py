@@ -1,4 +1,4 @@
-"""Fetch and index pinned public-domain historical and folklore texts as inspiration, not game rules."""
+"""Fetch pinned public-domain folklore, fantasy, and history as inspiration, not game rules."""
 import hashlib
 import io
 import os
@@ -32,6 +32,83 @@ SOURCES = {
                     "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
                     "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
         "fiction": False,
+    },
+    "grimm-household-tales": {
+        "repo": "jacob-grimm_wilhelm-grimm_household-tales_margaret-hunt",
+        "revision": "82b612de35a3b8886d5cfb86cb4b11c115caa3bf",
+        "sha256": "bace4e77b292668ea3f72e7048fb04053f7fb1e1d7865bb64e67f0e0748a2f73",
+        "label": "Household Tales (Jacob and Wilhelm Grimm, Hunt translation; folklore, not game rules)",
+        "edition": "historical folklore",
+        "license": ("Household Tales by Jacob and Wilhelm Grimm, translated by Margaret Hunt, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
+    },
+    "russian-folktales": {
+        "repo": "a-n-afanasyev_russian-folktales_leonard-a-magnus",
+        "revision": "de36d637195f7facb622cbff54410c7064b09a01",
+        "sha256": "c6184ba4dd09189d5c3496a505b59a396da46127c467b8c2e441bc26208adf61",
+        "label": "Russian Folktales (A. N. Afanasyev, Magnus translation; folklore, not game rules)",
+        "edition": "historical folklore",
+        "license": ("Russian Folktales by A. N. Afanasyev, translated by Leonard A. Magnus, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
+    },
+    "irish-fairy-tales": {
+        "repo": "james-stephens_irish-fairy-tales",
+        "revision": "17370b722651d590cc8efcd205601de3a4f749ff",
+        "sha256": "00311f86df2aa6e67d7f13318335d796f81e94da42446b662627cb77e28bee02",
+        "label": "Irish Fairy Tales (James Stephens; folklore, not game rules)",
+        "edition": "historical folklore",
+        "license": ("Irish Fairy Tales by James Stephens, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
+    },
+    "old-indian-legends": {
+        "repo": "zitkala-sa_old-indian-legends",
+        "revision": "ec16e8dbc01e5d938dd7125ae639c7e289ab545c",
+        "sha256": "aa33d56769d87378355e6c3d2e099ba3432557aec863d7b53df550630ad96763",
+        "label": "Old Indian Legends (Zitkala-Sa; Dakota stories, not game rules)",
+        "edition": "historical folklore",
+        "license": ("Old Indian Legends by Zitkala-Sa, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
+    },
+    "wood-beyond-the-world": {
+        "repo": "william-morris_the-wood-beyond-the-world",
+        "revision": "a981891ce48b6c1bc9d1dd113ee75d3105658bdb",
+        "sha256": "514b78aea04d001dfb87227673b3928c66d7ad1b919d6639d967b79943f2851b",
+        "label": "The Wood Beyond the World (William Morris; fantasy fiction, not game rules)",
+        "edition": "historical fantasy fiction",
+        "license": ("The Wood Beyond the World by William Morris, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
+    },
+    "princess-and-the-goblin": {
+        "repo": "george-macdonald_the-princess-and-the-goblin",
+        "revision": "e6063570d209c530c4d4c0d81ff7c693a5831129",
+        "sha256": "6660a9705fb443836a2767aacc6ef78aaa42fae62a0bc62ffc8e333ad226c8fb",
+        "label": "The Princess and the Goblin (George MacDonald; fantasy fiction, not game rules)",
+        "edition": "historical fantasy fiction",
+        "license": ("The Princess and the Goblin by George MacDonald, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
+    },
+    "wonderful-wizard-of-oz": {
+        "repo": "l-frank-baum_the-wonderful-wizard-of-oz",
+        "revision": "d302aeba0373fcef5224c12e36728c477f22fbb8",
+        "sha256": "f0cef1234dfaea1e1686e35521630ee016a8db7b6679a52f3726b05c9911cacd",
+        "label": "The Wonderful Wizard of Oz (L. Frank Baum; fantasy fiction, not game rules)",
+        "edition": "historical fantasy fiction",
+        "license": ("The Wonderful Wizard of Oz by L. Frank Baum, Standard Ebooks edition. "
+                    "Source text is in the US public domain; Standard Ebooks contributions are CC0 1.0 "
+                    "https://creativecommons.org/publicdomain/zero/1.0/. Rights may differ outside the US."),
+        "fiction": True,
     },
 }
 

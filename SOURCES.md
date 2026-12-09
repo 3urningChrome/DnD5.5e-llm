@@ -21,9 +21,10 @@ Francis), available at https://github.com/your5e/monsters, licensed under
 by Wizards of the Coast LLC, with the attribution below. The local index normalizes links and omits
 images. Campaign chats can search the community content as well as the official SRD.
 
-The build also supports two historical, non-game sources as **worldbuilding inspiration**, not D&D
-rules or campaign canon. These older texts contain dated cultural perspectives and should not be
-treated as authoritative accounts of present-day cultures or reliable modern history:
+The build also supports historical folklore, fantasy fiction and an ancient account as
+**worldbuilding inspiration**, not D&D rules or campaign canon. These older texts contain dated
+cultural perspectives and should not be treated as authoritative accounts of present-day cultures
+or reliable modern history. Respect living cultural traditions when using folklore:
 
 * [Indian Fairy Tales](https://standardebooks.org/ebooks/joseph-jacobs/indian-fairy-tales), collected
   by Joseph Jacobs (1892): 29 stories of folklore and fantasy. Pinned Standard Ebooks repository
@@ -34,6 +35,34 @@ treated as authoritative accounts of present-day cultures or reliable modern his
   inaccuracies and the author's biases. Pinned Standard Ebooks repository revision
   `ace49670eda4360bc5b5fb0d4646a9c3830ed341`, archive SHA-256
   `3123580f39ba4bcb62d4ca34e8c743c4978cff68285a32a3ee176993019edca2`.
+* [Household Tales](https://standardebooks.org/ebooks/jacob-grimm_wilhelm-grimm/household-tales/margaret-hunt),
+  collected by Jacob and Wilhelm Grimm and translated by Margaret Hunt: German fairy tales.
+  Repository revision `82b612de35a3b8886d5cfb86cb4b11c115caa3bf`, archive SHA-256
+  `bace4e77b292668ea3f72e7048fb04053f7fb1e1d7865bb64e67f0e0748a2f73`.
+* [Russian Folktales](https://standardebooks.org/ebooks/a-n-afanasyev/russian-folktales/leonard-a-magnus),
+  collected by A. N. Afanasyev and translated by Leonard A. Magnus: Russian folklore.
+  Repository revision `de36d637195f7facb622cbff54410c7064b09a01`, archive SHA-256
+  `c6184ba4dd09189d5c3496a505b59a396da46127c467b8c2e441bc26208adf61`.
+* [Irish Fairy Tales](https://standardebooks.org/ebooks/james-stephens/irish-fairy-tales), by
+  James Stephens: literary retellings of Irish legends. Repository revision
+  `17370b722651d590cc8efcd205601de3a4f749ff`, archive SHA-256
+  `00311f86df2aa6e67d7f13318335d796f81e94da42446b662627cb77e28bee02`.
+* [Old Indian Legends](https://standardebooks.org/ebooks/zitkala-sa/old-indian-legends), by
+  Zitkála-Šá: Dakota stories retold by a Dakota author. Repository revision
+  `ec16e8dbc01e5d938dd7125ae639c7e289ab545c`, archive SHA-256
+  `aa33d56769d87378355e6c3d2e099ba3432557aec863d7b53df550630ad96763`.
+* [The Wood Beyond the World](https://standardebooks.org/ebooks/william-morris/the-wood-beyond-the-world),
+  by William Morris: a fantasy journey through an imagined land. Repository revision
+  `a981891ce48b6c1bc9d1dd113ee75d3105658bdb`, archive SHA-256
+  `514b78aea04d001dfb87227673b3928c66d7ad1b919d6639d967b79943f2851b`.
+* [The Princess and the Goblin](https://standardebooks.org/ebooks/george-macdonald/the-princess-and-the-goblin),
+  by George MacDonald: a fantasy of goblins, mountains and an underground kingdom. Repository
+  revision `e6063570d209c530c4d4c0d81ff7c693a5831129`, archive SHA-256
+  `6660a9705fb443836a2767aacc6ef78aaa42fae62a0bc62ffc8e333ad226c8fb`.
+* [The Wonderful Wizard of Oz](https://standardebooks.org/ebooks/l-frank-baum/the-wonderful-wizard-of-oz),
+  by L. Frank Baum: a fantasy journey through Oz. Repository revision
+  `d302aeba0373fcef5224c12e36728c477f22fbb8`, archive SHA-256
+  `f0cef1234dfaea1e1686e35521630ee016a8db7b6679a52f3726b05c9911cacd`.
 
 The original works are in the US public domain; Standard Ebooks dedicates its own contributions to
 the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Rights may
