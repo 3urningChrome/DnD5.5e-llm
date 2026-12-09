@@ -2,16 +2,16 @@
  "packs": [
   {
    "id": "dnd-2024",
-   "label": "D&D 2024 reference library: SRD 5.2.1 and community content and worldbuilding references (2.4 MB, 1,376 articles)",
-   "gb": 0.002449331,
-   "articles": 1376,
-   "version": "2026-12-09",
-   "install_bytes": 11728190,
+   "label": "D&D 2024 reference library: SRD 5.2.1 and community content and worldbuilding references (4.8 MB, 1,767 articles)",
+   "gb": 0.004782919,
+   "articles": 1767,
+   "version": "2026-12-10",
+   "install_bytes": 21588743,
    "parts": [
     {
-     "url": "https://github.com/3urningChrome/DnD5.5e-llm/releases/download/library-2026-12-09/library-dnd-2024.zip.000",
-     "bytes": 2449331,
-     "sha256": "be6deb8701fa8ed26aa316437612d17db0e8c48e08643ff7c9b7daad18bd187e"
+     "url": "https://github.com/3urningChrome/DnD5.5e-llm/releases/download/library-2026-12-10/library-dnd-2024.zip.000",
+     "bytes": 4782919,
+     "sha256": "6304d25cf80ac728cd5506f5696b5cfca800013f35364f93e3d99bca76daddf8"
     }
    ]
   }
