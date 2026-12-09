@@ -18,6 +18,7 @@
     </button>
     <button id="library-btn" class="ghost" type="button">Search library</button>
     <button id="library-update-btn" class="ghost" type="button" hidden>Library update available</button>
+    <button id="updates-btn" class="ghost" type="button">Updates</button>
     <button id="campaign-btn" class="ghost" type="button">Campaigns</button>
     <button id="files-btn" class="ghost" type="button" title="Add your own documents for the AI to search">Your files</button>
     <button id="memory-btn" class="ghost" type="button" title="See and edit what the AI remembers about you">Memory</button>
@@ -242,6 +243,14 @@
     <button id="close-library" class="ghost icon" type="button" aria-label="Close">✕</button>
   </div>
   <div id="library-body" aria-live="polite"></div>
+</dialog>
+<dialog id="updates-dialog" class="dialog" aria-labelledby="updates-title">
+  <div class="dialog-head">
+    <h2 id="updates-title">App updates</h2>
+    <button id="close-updates" class="ghost icon" type="button" aria-label="Close">✕</button>
+  </div>
+  <div id="updates-body" aria-live="polite"></div>
+  <button id="check-updates" class="ghost" type="button">Check for updates</button>
 </dialog>
 <div id="drop-overlay" class="drop-overlay" hidden>Drop to add to Your files</div>
 <div id="announce" class="sr-only" aria-live="polite"></div>

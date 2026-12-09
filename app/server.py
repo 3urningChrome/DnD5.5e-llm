@@ -1374,13 +1374,6 @@ def check_updates(force=False):
         if not valid_update(data):
             raise ValueError("update.json")
         updates.update(data=data, error=None)
-        if MANIFEST_URL:
-            packs = fetch_json(MANIFEST_URL)
-            if isinstance(packs, dict) and valid_packs(packs.get("packs")):
-                if packs["packs"]:
-                    manifest.update(packs=packs["packs"], error=None)
-                else:
-                    manifest.update(packs=None, failed_at=time.time(), error="unavailable")
     except urllib.error.HTTPError:  # the site answered, but without the file
         updates["error"] = "unavailable"
     except OSError:
@@ -1388,6 +1381,19 @@ def check_updates(force=False):
     except Exception:  # a file that isn't what the app expects
         updates["error"] = "unavailable"
     updates["checked"] = time.time()
+    if MANIFEST_URL:
+        try:
+            packs = fetch_json(MANIFEST_URL)
+            if not isinstance(packs, dict) or not valid_packs(packs.get("packs")):
+                raise ValueError("library-packs.json")
+            if packs["packs"]:
+                manifest.update(packs=packs["packs"], error=None)
+            else:
+                manifest.update(packs=None, failed_at=time.time(), error="unavailable")
+        except (urllib.error.HTTPError, ValueError):
+            manifest.update(failed_at=time.time(), error="unavailable")
+        except OSError:
+            manifest.update(failed_at=time.time(), error="offline")
 
 
 def auto_check_updates():
@@ -1540,7 +1546,7 @@ def app_update_worker(key):
         os.rmdir(work)
     except OSError:
         pass
-    threading.Timer(1.5, restart_into, args=(helper,)).start()  # time for the window to say "Restarting"
+    restart_into(helper)
 
 
 def install_mac(zip_path, bundle):
@@ -1617,11 +1623,11 @@ def install_windows(zip_path, folder):
 
 
 def restart_into(helper):
-    """Start the helper that opens the new version once this copy has quit, then quit."""
+    """Start the helper before scheduling shutdown, so a launch failure is reported as an update error."""
     flags = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
     subprocess.Popen(helper["cmd"], env=helper.get("env"), cwd=os.path.expanduser("~"), stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **flags)
-    quit_app()
+    threading.Timer(1.5, quit_app).start()  # time for the window to say "Restarting"
 
 
 def quit_app():

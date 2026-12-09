@@ -136,6 +136,7 @@ async function loadStatus() {
   renderReaderLibrary();
   els.libraryBtn.hidden = !state.library && !state.my_files?.ready;
   renderVersion();
+  renderUpdates();
   schedulePoll();
 }
 
@@ -1504,6 +1505,87 @@ function renderVersion() {
   $("dev-badge").hidden = !state.dev;  // a copy for trying changes before they ship (bin/dev)
   $("dev-badge").title = state.dev ? `Dev copy: ${state.dev}` : "";
 }
+
+// ---------- app updates ----------
+const updatesDialog = $("updates-dialog");
+let updateInfo = null, updateMessage = "", checkingUpdates = false, startingUpdate = false;
+
+function renderUpdates() {
+  const available = state?.update?.app;
+  $("updates-btn").textContent = available ? `App update available (${available})` : "Updates";
+  if (!updatesDialog.open) return;
+  const job = jobFor("app-update");
+  let html = `<p>Installed version: ${esc(updateInfo?.version || state?.version || "unknown")}</p>`;
+  if (updateInfo?.failed) html += `<p class="error">The previous update failed: ${esc(updateInfo.failed)}</p>`;
+  if (updateMessage) html += `<p class="error">${esc(updateMessage)}</p>`;
+  if (checkingUpdates) {
+    html += "<p>Checking for updates…</p>";
+  } else if (updateInfo?.app) {
+    const app = updateInfo.app;
+    html += `<p>Version ${esc(app.version)} is available (${sizeText(app.gb)}).</p>`;
+    if (app.notes?.length) html += `<ul>${app.notes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul>`;
+    if (busyJob(job)) html += progressHTML(job, "Downloading the update…", "App update");
+    else if (job?.status === "done") html += "<p>Restarting the assistant…</p>";
+    else {
+      if (job?.status === "error") html += `<p class="error">${esc(job.error)}</p>`;
+      if (app.blocker) html += `<p>${esc(app.blocker)}</p>`;
+      else html += `<button id="install-update" class="primary" type="button"${startingUpdate ? " disabled" : ""}>Download and install update</button>`;
+    }
+  } else if (updateInfo?.error) {
+    html += `<p class="error">${updateInfo.error === "offline" ? "Couldn't check for updates. Check your internet connection."
+      : "Couldn't check for updates. Try again later."}</p>`;
+  } else if (updateInfo) {
+    html += "<p>The app is up to date.</p>";
+  }
+  const body = $("updates-body");
+  if (body.dataset.sig !== html) {
+    body.dataset.sig = html;
+    body.innerHTML = html;
+  }
+  $("check-updates").disabled = checkingUpdates || startingUpdate || busyJob(job) || job?.status === "done";
+  const install = $("install-update");
+  if (install) install.onclick = installUpdate;
+}
+
+async function checkAppUpdates(force = false) {
+  if (checkingUpdates) return;
+  checkingUpdates = true;
+  updateMessage = "";
+  renderUpdates();
+  try {
+    const resp = await api(`/api/updates${force ? "?check=1" : ""}`);
+    if (!resp.ok) throw new Error("Update check failed");
+    const info = await resp.json();
+    if (!info.failed && updateInfo?.failed) info.failed = updateInfo.failed;
+    updateInfo = info;
+  } catch (err) {
+    if (!(err instanceof StaleTab)) updateMessage = "Couldn't check for updates. Try again.";
+  } finally {
+    checkingUpdates = false;
+    renderUpdates();
+    loadStatus();
+  }
+}
+
+async function installUpdate() {
+  if (startingUpdate) return;
+  startingUpdate = true;
+  updateMessage = "";
+  renderUpdates();
+  try {
+    const resp = await api("/api/update/app", { method: "POST", body: "{}" });
+    if (!resp.ok) updateMessage = (await resp.json()).error || "Couldn't start the update. Check again and retry.";
+  } catch (err) {
+    if (!(err instanceof StaleTab)) updateMessage = "Couldn't start the update. Try again.";
+  }
+  await loadStatus();
+  startingUpdate = false;
+  renderUpdates();
+}
+
+$("updates-btn").onclick = () => { updatesDialog.showModal(); checkAppUpdates(); };
+$("close-updates").onclick = () => updatesDialog.close();
+$("check-updates").onclick = () => checkAppUpdates(true);
 
 // ---------- memory: the AI's notes about the person, viewable and editable ----------
 const memoryDialog = $("memory-dialog");

@@ -68,6 +68,7 @@ The supported release target is Windows 10/11 (64-bit). On Linux, run `bash pack
 Windows package under `dist/`; the build requires Python 3 with pip, curl, tar and zip, and internet access, but no
 Ollama model. It includes the application runtime, not licensed D&D rule content. Installed copies check `docs/update.json`
 on this repository once a day and offer verified (size and SHA-256) Windows updates; the release workflow publishes it.
+Use **Updates** to check manually or install an available update; installation restarts the assistant.
 
 To publish a release, run **Package and publish release** from Actions on `main`. Each manual run increments
 the patch version in `packaging/VERSION`, runs the tests, builds the Windows package, and publishes it as a GitHub release.

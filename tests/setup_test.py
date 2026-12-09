@@ -75,6 +75,22 @@ with patch.object(server, "manifest", catalog), \
     server.check_updates(force=True)
     check("update check clears an unpublished catalog without caching it forever",
           catalog["packs"] is None and catalog["error"] == "unavailable")
+with patch.object(server, "updates", {"data": None, "checked": 0.0, "error": None}), \
+     patch.object(server, "UPDATES_URL", "https://example.test/update.json"), \
+     patch.object(server, "MANIFEST_URL", "https://example.test/packs.json"), \
+     patch.object(server, "fetch_json", side_effect=[{"version": "9.0"}, OSError("offline")]):
+    server.check_updates(force=True)
+    check("library catalog failure does not hide a successful app update check",
+          server.updates["data"]["version"] == "9.0" and server.updates["error"] is None)
+with patch.object(server.subprocess, "Popen", side_effect=OSError("cannot start helper")), \
+     patch.object(server.threading, "Timer") as timer:
+    try:
+        server.restart_into({"cmd": ["helper"]})
+    except OSError:
+        failed = True
+    else:
+        failed = False
+    check("failed update helper launch is reported and does not shut down the app", failed and not timer.called)
 
 # ---------- how a stopped download is explained, and whether trying again can help ----------
 cases = [
