@@ -10,8 +10,8 @@ import tempfile
 import types
 
 TMP = tempfile.mkdtemp(prefix="webview2-test-")
-os.environ.update(SURVIVAL_LLM_APP_DIR=os.path.join(TMP, "settings"), SURVIVAL_LLM_FILES=os.path.join(TMP, "files"),
-                  SURVIVAL_LLM_LIBRARY=os.path.join(TMP, "library"), OLLAMA_HOST="127.0.0.1:9")
+os.environ.update(DND_LLM_APP_DIR=os.path.join(TMP, "settings"), DND_LLM_FILES=os.path.join(TMP, "files"),
+                  DND_LLM_LIBRARY=os.path.join(TMP, "library"), OLLAMA_HOST="127.0.0.1:9")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 import server  # noqa: E402

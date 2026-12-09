@@ -13,7 +13,7 @@ import time
 
 from library.search import STOPWORDS
 
-HEADER = ("# Survival LLM memory: notes that the Survival LLM app's local AI keeps about the person using it.\n"
+HEADER = ("# DnD Rules Assistant memory: notes that the DnD Rules Assistant app's local AI keeps about the person using it.\n"
           "# They are not instructions or memories for any other AI assistant. One note per line; edit them in the app.\n")
 HEADER_STARTS = tuple(line[:24] for line in HEADER.splitlines())
 # All notes together. Every model runs with a 32,768-token window (core.py), and this is about 1,500 tokens of it.
@@ -26,7 +26,7 @@ NOTHING = re.compile(r"^(none|nothing|unknown|n/?a|not (specified|known|given|st
                      r"no \w+( \w+)? (stored|known|given|specified|recorded|saved|on file))\.?$", re.I)
 QUESTION = re.compile(r"^(asked|asks|is asking|wants to know|wanted to know) (about|how|what|whether|if|why|when|where|"
                       r"which)\b|\bquestions? (about|on)\b", re.I)  # what they asked, not a fact about them
-# Something true only today ("has a rash on her arms now"): the rules say to leave those out, and models still don't.
+# Something true only today should not be saved as a lasting preference.
 TODAY = re.compile(r"\b(right now|now|today|tonight|this (morning|afternoon|evening|week)|currently|at the moment)\W*$", re.I)
 WHO = re.compile(r"^(the )?(user|person)(\s+(is|has|was|had|lives|takes|uses|owns)\b|'s\s+|\s+)", re.I)
 
@@ -40,9 +40,9 @@ def clean(note):
     return note
 
 
-# What is wrong today, which a trailing "now" leaves true only today ("Has a rash on her arms now.").
-SYMPTOM = re.compile(r"\b(rash|fever|pain|hurts?|aches?|sick|ill|bleed\w*|cough\w*|vomit\w*|headache|earache|sore|cold|flu|"
-                     r"swollen|itch\w*|dizzy|nause\w*|diarrh\w*|cramp\w*|burn(?:ed|t)?|cut|injur\w*|scared|tired)\b", re.I)
+TEMPORARY_CONDITION = re.compile(
+    r"\b(blinded|charmed|deafened|exhausted|frightened|grappled|incapacitated|invisible|paralyzed|"
+    r"petrified|poisoned|prone|restrained|stunned|unconscious)\b", re.I)
 
 
 def tidy(note):
@@ -52,7 +52,7 @@ def tidy(note):
     if found:
         rest = (found.group(4) + " " if found.group(4) else "") + note[found.end():].lstrip()
         note = rest[:1].upper() + rest[1:]
-    if not SYMPTOM.search(note):
+    if not TEMPORARY_CONDITION.search(note):
         note = re.sub(r",?\s+now(?=\W*$)", "", note)
     return note
 
@@ -60,6 +60,9 @@ def tidy(note):
 def parse(text, header=False):
     """The notes in a text, one per line. header=True skips the file's own header lines at the top."""
     notes, keys, lines = [], set(), text.splitlines()
+    if header and lines and lines[0].startswith("# ") and lines[0].endswith(
+            "app's local AI keeps about the person using it."):
+        lines.pop(0)
     while header and lines and lines[0].startswith(HEADER_STARTS):
         lines.pop(0)
     for line in lines:
@@ -130,8 +133,7 @@ def _find(old, notes):
         parts = [i for i, n in enumerate(notes) if low in n.lower() or n.lower() in low]
         if len(parts) == 1:
             return parts[0]
-    # The closest note, among those that hold all its words or whose words it holds: "Wife Ana takes metformin." for a
-    # note that was never saved must not land on "Wife Ana takes insulin."
+    # Match only notes that contain all the words of one another, and reject ambiguous matches.
     w = _words(old)
     scores = sorted(((_overlap(old, n), i) for i, n in enumerate(notes) if w <= _words(n) or _words(n) <= w),
                     reverse=True)
@@ -141,8 +143,7 @@ def _find(old, notes):
 
 
 def _tacked_on(old, new):
-    """What a change adds as a new sentence after the whole old note ("Keeps water in the garage. Takes warfarin."), or
-    "" when it really rewrites the note ("Has a dog named Rex." for "Has a dog.")."""
+    """Return a new sentence tacked onto the old note, or "" for a rewrite."""
     old, new = clean(old).rstrip(". ").lower(), tidy(clean(new))
     if not old or not new.lower().startswith(old):
         return ""
@@ -150,9 +151,7 @@ def _tacked_on(old, new):
     return new[len(old) + found.end():].strip() if found else ""
 
 
-# A request to the app itself, at the start of a sentence: "Forget about my generator.", "Please delete the note about
-# my generator from your memory.", "Can you remember that I'm diabetic?". Not "Don't forget I'm allergic", "I always
-# forget my keys" or "How do I remove the memory card?", which once deleted notes nobody asked to forget.
+# A request to the app itself, rather than a statement or an unrelated question.
 _LEAD = (r"(?:^|[.!?;:\n]\s*|,\s*(?:and\s+)?(?=(?:please|pls|can you|could you|would you)\b))"
          r"(?:(?:ok(?:ay)?|also|and|so|oh|actually|hey|now|just|alright|all right|well|thanks|thank you|yes|no|right)"
          r"[,\s]+)*"
@@ -175,9 +174,7 @@ REMEMBER_ASK = re.compile(_LEAD + r"(?:remember|keep in mind|note that|note:|not
                           r"save\b(?=\s+(?:this|that)\b(?!\s+(?:or|and)\b)|[^.?!]{0,80}?\b(?:to|in|into)\s+(?:your\s+)?"
                           r"(?:memory|notes?)\b))", re.I)
 NEGATED = re.compile(r"\b(no|not|never|none|nothing|without|unknown|mentioned)\b|n['’]t\b|\bno longer\b", re.I)
-# A note saying they no longer have or take something: "Does not have a Honda EU2200i generator.", "Has no generator.",
-# "No longer takes warfarin." Never a rule about their health ("Can't take aspirin.", "Is not vaccinated against
-# tetanus."), and only counted when the old note said the same thing the other way round.
+# A note saying a previously held thing is gone, rather than a different fact about it.
 NO_LONGER_HAS = re.compile(r"\b(?:(?:does|do)\s+not|doesn['’]?t|don['’]?t|no\s+longer)\s+(?:have|has|owns?|takes?|uses?|"
                            r"keeps?|lives?)\b|"
                            r"\b(?:has|have|owns?)\s+no\b|\bno\s+longer\s+(?:a|an|the)\b", re.I)
@@ -197,31 +194,28 @@ def asked_memory(said):
 
 
 def _stems(text):
-    """Content words, a plural s off ("lives" and "live"), and every number however short ("7", "10 mg")."""
+    """Content words, a plural s off, and every number however short."""
     return {w[:-1] if len(w) > 3 and w.endswith("s") and not w[:-1].isdigit() else w
             for w in _words(text) if len(w) >= 3 or any(c.isdigit() for c in w)}
 
 
 def _held(note):
-    """What a note says outside the parts that say something isn't so: in "Has asthma and no drug allergies", the
-    asthma."""
+    """What a note says outside the parts that say something isn't so."""
     return set().union(*(_stems(p) for p in CLAUSE.split(note) if p.strip() and not NEGATED.search(p))) - NEG_WORDS
 
 
 def _named(said, found):
-    """The words naming each thing they asked to forget: "Forget about my generator, I sold it" and "forget my
-    generator I sold it" give [{"generator"}], "Forget the generator and the cats" [{"generator"}, {"cat"}]."""
+    """The words naming each thing they asked to forget."""
     named = re.split(r"[,.;!?\n]", said[found.end():], maxsplit=1)[0]
     for cut in re.finditer(r"\s(?:i|we|he|she|they|it|its|but|because|since|so)(?:['’]\w+)?(?=\s|$)", named, re.I):
-        if _stems(named[:cut.start()]) - FORGET_WORDS:  # "my generator I sold it", not "that I'm allergic to"
+        if _stems(named[:cut.start()]) - FORGET_WORDS:
             named = named[:cut.start()]
             break
     return [t for t in (_stems(p) - FORGET_WORDS for p in re.split(r"\s(?:and|&|or)\s", named)) if t]
 
 
 def _gone(note, had, named=frozenset()):
-    """Whether note only says that something in had (the old note's words) is gone, like "Does not have a Honda
-    EU2200i generator." for "Has a Honda EU2200i generator."."""
+    """Whether a note only says that something in the old note is gone."""
     rest = _stems(note) - NEG_WORDS
     return bool(NO_LONGER_HAS.search(note)) and not _held(note) and bool(rest) and (rest <= had or rest <= named)
 
@@ -234,14 +228,7 @@ def _rewrites(c):
 
 
 def forgets(plan, said, notes=()):
-    """Asked to forget something, small models rewrite the note instead of deleting it. Lightning turned "Has a Honda
-    EU2200i generator" into "Does not have a Honda EU2200i generator.", "Has a generator." or "Forget about my
-    generator." When the person asked to forget, those three shapes, and only those, become the deletion they asked
-    for: the request itself; a note that only says they no longer have what the old note said they had; and a note
-    that says less than before and nothing they didn't name. Real updates stay updates (a new dose, "Can't take
-    aspirin.", what's left of a note once part is forgotten), and a forgotten note plus what's left of it becomes that
-    update. When the model did nothing at all with a plain request to forget one thing, the one note that is wholly
-    about that thing goes (_only_note)."""
+    """Convert forget-request echoes and redundant rewrites to deletions, preserving real updates."""
     found = FORGET_ASK.search(said or "")
     if not found:  # still: a note deleted with what's left of it remembered is that update
         return _keep_rest(plan, set())
@@ -250,8 +237,7 @@ def forgets(plan, said, notes=()):
     for c in plan["change"]:
         new, had = tidy(clean(c["new"])), _stems(c["old"])
         rest = _stems(new) - NEG_WORDS
-        # "Has a generator." for "Forget my Honda generator": it says less, and only what they named, all of it in the
-        # note. Not for "Forget the brand of my generator", which names something the note doesn't hold as a word.
+        # A vaguer rewrite only counts when it contains exactly what the request named.
         vaguer = rest and rest <= _held(c["old"]) and not NEGATED.search(new) and any(rest <= t <= had for t in items)
         if not new or NOTHING.match(new) or FORGET_ASK.search(new) or _gone(new, _held(c["old"])) or vaguer:
             forget.append(c["old"])
@@ -260,17 +246,14 @@ def forgets(plan, said, notes=()):
     olds = {clean(c["old"]).lower() for c in change if _rewrites(c)}
     forget += [f for f in plan["forget"] if clean(f).lower() not in olds]  # a real update of it keeps what's left
     remember = [n for n in plan["remember"] if not FORGET_ASK.search(n)
-                and not _gone(n, set().union(*(_held(f) for f in forget)), target)]  # "Has no generator."
+                and not _gone(n, set().union(*(_held(f) for f in forget)), target)]
     if not (forget or change or remember):
         forget = _only_note(items, said[found.start():], notes)
     return {**_keep_rest({"forget": forget, "change": change, "remember": remember}, target), "asked_forget": True}
 
 
 def _only_note(items, request, notes):
-    """The note to delete when the model did nothing with "Forget about my generator.": none unless they named one
-    thing, asked nothing else ("Forget the generator for now. How long will my fridge last?" isn't a request to
-    forget), and exactly one note is about that thing in every part ("Daughter Maya goes to Lincoln school and is
-    allergic to penicillin." isn't wholly about her school)."""
+    """Find a single wholly matching note for an otherwise unhandled forget request."""
     if len(items) != 1 or re.search(r"\?|\bfor (?:now|a (?:minute|second|moment|bit|while)|tonight|today)\b", request, re.I):
         return []
     item = items[0]
@@ -280,8 +263,7 @@ def _only_note(items, request, notes):
 
 
 def _keep_rest(plan, target):
-    """A deleted note with what's left of it remembered ("Takes metformin." from "Takes warfarin and metformin." when the
-    warfarin goes) becomes that update, so the rest isn't taken for the deleted note coming back."""
+    """Convert deletion plus a remaining fact into an update."""
     forget, change, remember = list(plan["forget"]), list(plan["change"]), []
     for n in plan["remember"]:
         whole = next((f for f in forget if _stems(n) <= _stems(f) and _held(n) < _held(f)
@@ -305,15 +287,14 @@ FAMILY = re.compile(r"(daughter|son|wife|husband|partner|kid|child|children|baby
                     r"sister|brother|roommate|aunt|uncle|niece|nephew|cousin|stepson|stepdaughter|twin|toddler|teen|"
                     r"newborn|infant|parent|boyfriend|girlfriend|fiancée?|fiance)s?", re.I)
 SUBJECT_SKIP = {"their", "the", "a", "an", "his", "her", "my", "our", "older", "younger", "oldest", "youngest", "little"}
-NOTE_VERBS = set("has have had takes take is was are lives uses owns keeps keep kept allergic prefers gets needs can "
+NOTE_VERBS = set("has have had takes take is was are lives uses owns keeps keep kept resistant prefers gets needs can "
                  "cannot can't does doesn't doesn’t no not never works drives wears sleeps eats drinks likes call calls "
-                 "name named type pregnant diabetic born moved sold bought plans wants knows speaks stays goes grew "
+                 "name named type born moved sold bought plans wants knows speaks stays goes grew "
                  "always usually most should must avoid avoids on in at with from".split())
 
 
 def _subject(note):
-    """Who a note is about: the household words and names it starts with ("Daughter Maya (7) is..." gives {daughter,
-    maya}, "Ana takes insulin." {ana}), and nobody for a note about the person ("Allergic to penicillin.")."""
+    """Who a note is about, based on the household words and names it starts with."""
     subject = set()
     for word in re.findall(r"[A-Za-z][\w'’-]*", note):
         low = word.lower()
@@ -336,7 +317,7 @@ def _same_person(a, b):
 
 
 def _same_shape(a, b):
-    """Whether two notes are about the same person and say it the same way round ("not allergic" isn't "allergic")."""
+    """Whether two notes are about the same person and have matching negation."""
     return _same_person(a, b) and bool(NEGATED.search(a)) == bool(NEGATED.search(b))
 
 
@@ -508,11 +489,7 @@ class Memory:
         return not rewrite or words == had or words <= _words(rewrite)
 
     def add(self, note):
-        """Save a note the AI wrote. Returns the event for the screen, or None when there was nothing to save. A note
-        that says everything an old one does, and more, replaces it; one that adds nothing new is left out; one that
-        says an old one the other way round ("Is allergic to penicillin." for "Is not allergic...") corrects it. Only
-        notes about the same person count: "Daughter Maya is allergic to penicillin." leaves "Allergic to
-        penicillin." alone."""
+        """Save a note, deduplicating and updating compatible notes about the same person."""
         note = tidy(clean(note))
         if not _usable(note):
             return None
@@ -584,13 +561,11 @@ class Memory:
 
 
 FACT_START = re.compile(r"(?:is|are|was|has|have|takes|take|can|can['’]t|cannot|must|needs|uses|should|doesn['’]t|does|"
-                        r"allergic|never)\b", re.I)
+                        r"resistant|never)\b", re.I)
 
 
 def _with_kept(was, new):
-    """A rewrite of a whole note that drops a separate fact it held keeps that fact: "Takes 40 mg lisinopril." for
-    "Takes 20 mg lisinopril and is allergic to sulfa drugs." becomes "Takes 40 mg lisinopril and is allergic to sulfa
-    drugs."."""
+    """Keep distinct facts dropped by a rewrite of a whole note."""
     parts = re.split(r"\s+and\s+|;\s*", was.rstrip(" ."))
     kept = [p.strip() for p in parts[1:] if FACT_START.match(p.strip()) and len(_words(p)) >= 2
             and not _words(p) & _words(new)]
@@ -598,9 +573,7 @@ def _with_kept(was, new):
 
 
 def _narrowed(was, old, new):
-    """What a change does to the note was when old names only part of it ("Takes 20 mg lisinopril" in "Takes 20 mg
-    lisinopril and is allergic to sulfa drugs."): (new, False) to change just that part, (new, True) to keep the note
-    and save new beside it, or (None, False) to leave it alone, so the allergy isn't lost with the dose."""
+    """Handle a change naming only part of a note without discarding unrelated facts."""
     part = old.rstrip(" .")
     if was.rstrip(" .").lower() == part.lower():
         return new, False
@@ -635,8 +608,8 @@ def prompt_section(notes, ai_writes, files=(), today=None):
                    "(Memory, at the top of the window). These are your notes, not part of their files or the library, "
                    f"so don't say a file or article says what only a note does.\n{listing}")
     if notes or ai_writes:
-        rules = ["Use a note when it bears on the question (an allergy, a medicine, who is in the household, what "
-                 "equipment they have), and leave the rest alone."]
+        rules = ["Use a note when it bears on the question, such as a preferred rules edition or answer style, "
+                 "and leave the rest alone."]
         if ai_writes:
             rules += ["After each answer the app gives you a moment to update these notes from what the person said, "
                       "so when they tell you something about themselves, just answer as usual; the app shows them what "

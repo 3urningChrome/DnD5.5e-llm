@@ -25,7 +25,7 @@ REPLY, SCRIPT = [""], []
 
 
 def fake_stream(model, messages, tools, think, options):
-    if "Survival LLM, a local assistant app" in messages[-1]["content"]:
+    if "DnD Rules Assistant, a local assistant app" in messages[-1]["content"]:
         yield {"message": {"content": REPLY[0]}}
     elif SCRIPT:
         step = SCRIPT.pop(0)
@@ -54,61 +54,61 @@ def chat(notes, said, plan):
 
 CATS = "Has two cats."
 
-# 1. add(): a family member's note must not replace (or block) the person's own health fact
+# 1. A family member's note must not replace the person's own note.
 for own, said, rem in [
-    ("Allergic to penicillin.", "My daughter Maya is allergic to penicillin too.", "Daughter Maya is allergic to penicillin."),
-    ("Allergic to penicillin.", "My daughter Maya isn't allergic to penicillin, unlike me.",
-     "Daughter Maya is not allergic to penicillin."),
-    ("Takes warfarin.", "My husband takes warfarin as well. Can he have aspirin?", "Husband takes warfarin."),
-    ("Has asthma.", "I have asthma but my son Leo doesn't. What goes in his first aid kit?", "Son Leo doesn't have asthma."),
-    ("Is 30 weeks pregnant.", "My sister is 30 weeks pregnant too and staying with us.",
-     "Sister (30 weeks pregnant) is staying with them."),
+    ("Resistant to fire damage.", "My daughter Maya is resistant to fire damage too.", "Daughter Maya is resistant to fire damage."),
+    ("Resistant to fire damage.", "My daughter Maya isn't resistant to fire damage, unlike me.",
+     "Daughter Maya is not resistant to fire damage."),
+    ("Has darkvision.", "My husband has darkvision as well. Can he see in darkness?", "Husband has darkvision."),
+    ("Has exhaustion.", "I have exhaustion but my son Leo doesn't. What goes in his character sheet?", "Son Leo doesn't have exhaustion."),
+    ("Plays a level 3 wizard.", "My sister plays a level 3 wizard too.",
+     "Sister plays a level 3 wizard."),
 ]:
     got = chat([own, CATS], said, {"remember": [rem]})
     check(f"1 own note kept, new one saved: {said!r}", own in got and rem in got, got)
-for fam, said, rem in [("Daughter Maya (7) is allergic to penicillin.", "I'm allergic to penicillin too.",
-                        "Is allergic to penicillin."),
-                       ("Wife Ana takes insulin.", "I take insulin too, how long does it keep without a fridge?",
-                        "Takes insulin.")]:
+for fam, said, rem in [("Daughter Maya (7) is resistant to fire damage.", "I'm resistant to fire damage too.",
+                        "Is resistant to fire damage."),
+                       ("Wife Ana has darkvision.", "I have darkvision too, how far can I see?",
+                        "Has darkvision.")]:
     got = chat([fam, CATS], said, {"remember": [rem]})
     check(f"1 own fact saved next to the family one: {said!r}", fam in got and rem in got, got)
 
 # 2. forgets() vaguer: a negated note corrected to the positive is a change, not a deletion
 for old, said, new in [
-    ("Is not allergic to penicillin.", "Forget that I'm not allergic to penicillin. I had a reaction to it last week.",
-     "Is allergic to penicillin."),
-    ("Not allergic to penicillin.", "Please forget that I am not allergic to penicillin, I had a reaction yesterday.",
-     "Allergic to penicillin."),
-    ("Has never had a seizure.", "Forget that I've never had a seizure, I had one last month.", "Has had a seizure."),
+    ("Is not resistant to fire damage.", "Forget that I'm not resistant to fire damage. I had a reaction to it last week.",
+     "Is resistant to fire damage."),
+    ("Not resistant to fire damage.", "Please forget that I am not resistant to fire damage, I had a reaction yesterday.",
+     "Resistant to fire damage."),
+    ("Has never played a wizard.", "Forget that I've never played a wizard, I played one last month.", "Has played a wizard."),
 ]:
     got = chat([old, CATS], said, {"change": [{"old": old, "new": new}]})
     check(f"2 correction saved: {new!r}", got == [new, CATS], got)
 
 # 3. apply's gone filter: a remembered fact isn't dropped for sharing words with what went (other polarity, or the rest)
 for notes, said, plan, want in [
-    (["Is not allergic to penicillin.", CATS], "Forget that I'm not allergic to penicillin. I had a reaction to it.",
-     {"forget": ["Is not allergic to penicillin."], "remember": ["Is allergic to penicillin."]}, "Is allergic to penicillin."),
-    (["Allergic to sulfa, not penicillin.", CATS], "Forget what I said about not being allergic to penicillin, I am allergic to it.",
-     {"forget": ["Allergic to sulfa, not penicillin."], "remember": ["Allergic to sulfa and penicillin."]},
-     "Allergic to sulfa and penicillin."),
-    (["Takes warfarin and metformin.", CATS], "My doctor switched me from warfarin to Eliquis.",
-     {"change": [{"old": "Takes warfarin and metformin.", "new": "Takes Eliquis."}], "remember": ["Takes metformin."]},
-     "Takes metformin."),
+    (["Is not resistant to fire damage.", CATS], "Forget that I'm not resistant to fire damage. I had a reaction to it.",
+     {"forget": ["Is not resistant to fire damage."], "remember": ["Is resistant to fire damage."]}, "Is resistant to fire damage."),
+    (["Resistant to cold damage, not fire damage.", CATS], "Forget what I said about not being resistant to fire damage, I am resistant to it.",
+     {"forget": ["Resistant to cold damage, not fire damage."], "remember": ["Resistant to cold damage and fire damage."]},
+     "Resistant to cold damage and fire damage."),
+    (["Takes darkvision and spellcasting.", CATS], "My character switched from darkvision to spellcasting.",
+     {"change": [{"old": "Takes darkvision and spellcasting.", "new": "Takes spellcasting."}], "remember": ["Takes spellcasting."]},
+     "Takes spellcasting."),
 ]:
     got = chat(notes, said, plan)
     check(f"3 kept: {want!r}", want in got, got)
 
 # 4. _find: a forget/change naming a note that isn't there leaves a different note alone
 for notes, said, plan in [
-    (["Wife Ana takes insulin.", CATS], "Forget that Ana takes metformin, she stopped.",
-     {"forget": ["Wife Ana takes metformin."]}),
-    (["Daughter Maya (7) is allergic to penicillin.", CATS], "Forget about Maya's peanut allergy, she outgrew it.",
-     {"forget": ["Daughter Maya (7) is allergic to peanuts."]}),
-    (["Wife Ana takes insulin.", CATS], "Ana switched from metformin to Ozempic.",
-     {"change": [{"old": "Wife Ana takes metformin.", "new": "Wife Ana takes Ozempic."}]}),
-    (["Daughter Maya (7) is allergic to penicillin.", CATS], "Maya outgrew her peanut allergy.",
-     {"change": [{"old": "Daughter Maya (7) is allergic to peanuts.",
-                  "new": "Daughter Maya (7) is no longer allergic to peanuts."}]}),
+    (["Wife Ana takes darkvision.", CATS], "Forget that Ana takes spellcasting, she stopped.",
+     {"forget": ["Wife Ana takes spellcasting."]}),
+    (["Daughter Maya (7) is resistant to fire damage.", CATS], "Forget about Maya's cold resistance, she outgrew it.",
+     {"forget": ["Daughter Maya (7) is resistant to cold damage."]}),
+    (["Wife Ana takes darkvision.", CATS], "Ana switched from spellcasting to wildshape.",
+     {"change": [{"old": "Wife Ana takes spellcasting.", "new": "Wife Ana takes wildshape."}]}),
+    (["Daughter Maya (7) is resistant to fire damage.", CATS], "Maya outgrew her cold resistance.",
+     {"change": [{"old": "Daughter Maya (7) is resistant to cold damage.",
+                  "new": "Daughter Maya (7) is no longer resistant to cold damage."}]}),
 ]:
     got = chat(notes, said, plan)
     check(f"4 other note untouched: {said!r}", notes[0] in got, got)
@@ -119,19 +119,19 @@ class Lib:
     has_personal = False
 
     def search(self, q, topic=None, limit=8):
-        return [{"id": 1403312 + i, "title": "Carbon monoxide poisoning" if i == 0 else f"T{1403312 + i}", "source": "CDC",
+        return [{"id": 1403312 + i, "title": "Grappled condition" if i == 0 else f"T{1403312 + i}", "source": "SRD",
                  "official": True, "snippet": "x" * 360} for i in range(8)]
 
     def read(self, pid, max_chars=5000):
-        return {"title": "Carbon monoxide poisoning" if pid == 1403312 else f"T{pid}", "source": "CDC",
+        return {"title": "Grappled condition" if pid == 1403312 else f"T{pid}", "source": "SRD",
                 "official": True, "url": "", "text": "y" * 5000, "next_id": None}
 
 
-BODY = "Get everyone out of the house now and leave the generator off."
-for tail, keep in [("\n\n**Sources:**\nCarbon monoxide poisoning (CDC)\nIf anyone has a headache, dizziness or confusion, "
-                    "call 911 once you are outside.", "call 911 once you are outside"),
-                   ("\n\nSources:\nCarbon monoxide poisoning (CDC)\nDon't go back inside until the fire department says "
-                    "the air is safe.", "Don't go back inside")]:
+BODY = "A grappled creature's speed is affected."
+for tail, keep in [("\n\n**Sources:**\nGrappled condition (SRD)\nAsk your Dungeon Master how the rule applies "
+                    "to your situation.", "Ask your Dungeon Master"),
+                   ("\n\nSources:\nGrappled condition (SRD)\nThe Dungeon Master can apply house rules "
+                    "to this situation.", "The Dungeon Master can apply house rules")]:
     SCRIPT[:] = [("call", "search_library", {"query": "co"}), ("call", "read_article", {"id": 1403312}), ("say", BODY + tail)]
     evs = list(core.chat_events("nemotron", Lib(), [{"role": "system", "content": "s"}, {"role": "user", "content": "Q?"}],
                                 caps={"tools"}))

@@ -7,9 +7,9 @@ import sys
 
 
 def app_dir():
-    """The app's settings folder; retain the old environment override for existing installs and tests."""
-    if os.environ.get("SURVIVAL_LLM_APP_DIR"):
-        return os.environ["SURVIVAL_LLM_APP_DIR"]
+    """The app's settings folder."""
+    if os.environ.get("DND_LLM_APP_DIR"):
+        return os.environ["DND_LLM_APP_DIR"]
     home = os.path.expanduser("~")
     if sys.platform == "darwin":
         return os.path.join(home, "Library", "Application Support", "DnD 5.5e LLM")
@@ -37,9 +37,9 @@ def default_library():
 
 
 def _find_library():
-    """Use an explicit override or chosen folder; never auto-discover the former Survival LLM library."""
-    if os.environ.get("SURVIVAL_LLM_LIBRARY"):  # explicit override retained for existing installs and tests
-        return os.environ["SURVIVAL_LLM_LIBRARY"]
+    """Use an explicit override or chosen folder."""
+    if os.environ.get("DND_LLM_LIBRARY"):
+        return os.environ["DND_LLM_LIBRARY"]
     chosen = chosen_folder("library_dir")
     if chosen:
         return chosen
@@ -49,11 +49,7 @@ def _find_library():
 LIB = _find_library()
 DB_PATH = os.path.join(LIB, "index.sqlite")
 TEXT_DIR = os.path.join(LIB, "text")
-TOPICS = ("medical", "emergency", "howto", "repair", "encyclopedia", "rules", "worldbuilding")
-# Sources published by a government health/emergency agency, the IFRC or WHO: shown with an "Official" label.
-# (Not the UK medicines guide: the NHS terms say an unrefreshed copy must not be presented as the NHS's.)
-OFFICIAL_LABEL = {"ready-gov", "cdc-travel", "medlineplus", "military-medicine", "survival-manuals",
-                  "first-aid-guides", "usda-canning", "dnd-srd-2024"}
+TOPICS = ("rules", "worldbuilding")
 
 STOPWORDS = set("""a about above after again against all am an and any are as at be because been before being below
 between both but by can could did do does doing down during each few for from further had has have having he her here
@@ -94,7 +90,7 @@ class Library:
         if key == "dnd-srd-2024":
             return (edition == "SRD 5.2.1" and source_type == "official_rules"
                     and re.fullmatch(r"[a-f0-9]{64}", source_sha256 or "") is not None)
-        return key in OFFICIAL_LABEL
+        return False
 
     def _read(self, file_id, offset, length):
         return self._read_bytes(file_id, offset, length).decode("utf-8", "replace")

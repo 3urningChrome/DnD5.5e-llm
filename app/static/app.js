@@ -1256,7 +1256,7 @@ async function openArticle(id, how = "This matched the search", opener = null) {
   }
   if (request !== readerRequest) return;  // a newer source was opened meanwhile
   let html = `<div class="doc-head"><h2 id="doc-title" tabindex="-1">${esc(doc.title)}</h2>
-    <div class="src-line">${esc(doc.source)}${doc.official ? ' <span class="official" title="Published by a government or health agency. They do not endorse this app.">Official</span>' : ""}${doc.url ? " · " + esc(doc.url) : ""}</div>
+    <div class="src-line">${esc(doc.source)}${doc.official ? ' <span class="official" title="Official D&D rules source; not an endorsement of this app.">Official</span>' : ""}${doc.url ? " · " + esc(doc.url) : ""}</div>
     ${doc.license ? `<div class="src-line license">License: ${linkify(doc.license)}</div>` : ""}</div>`;
   for (const part of doc.parts) {
     const cited = part.id === doc.focus;
@@ -1281,7 +1281,7 @@ async function searchLibrary(q) {
   if (request !== readerRequest) return;
   els.readerBody.innerHTML = results.length
     ? `<p class="meta">${results.length} results for “${esc(q)}”</p>` + results.map((r) => `<button type="button" class="result" data-id="${r.id}">
-        <span class="r-title">${esc(r.title)}</span><span class="r-src">${esc(r.source)}${r.official ? ' <span class="official" title="Published by a government or health agency. They do not endorse this app.">Official</span>' : ""}</span>
+        <span class="r-title">${esc(r.title)}</span><span class="r-src">${esc(r.source)}${r.official ? ' <span class="official" title="Official D&D rules source; not an endorsement of this app.">Official</span>' : ""}</span>
         <span class="r-snip">${esc(r.snippet)}</span></button>`).join("")
     : `<p class="meta">Nothing found for “${esc(q)}”. Try fewer or different words.</p>`;
   for (const el of els.readerBody.querySelectorAll(".result")) el.onclick = () => openArticle(+el.dataset.id, "This matched your search", el);
@@ -1581,7 +1581,7 @@ $("web-search-btn").onclick = async () => {
     const info = await resp.json();
     if (!resp.ok) throw new Error(info.error || "Couldn't load online search settings.");
     $("web-search-status").textContent = !info.enabled ? "Online search is disabled by ENABLE_WEB_SEARCH."
-      : info.provider !== "tavily" ? `Search provider: ${info.provider} (set in the environment).`
+      : info.provider !== "tavily" ? `Search provider: ${info.provider} (set in the environment). ${info.available ? "Search is available." : "An API key is required."}`
       : info.environment ? "Using TAVILY_API_KEY from the environment."
       : info.configured ? "A key is saved. Enter a new key to replace it." : "No key saved yet.";
   } catch (e) { $("web-search-status").textContent = e.message || "Couldn't load online search settings."; }

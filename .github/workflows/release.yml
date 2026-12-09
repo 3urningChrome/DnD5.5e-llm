@@ -14,12 +14,22 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  package:
-    runs-on: macos-15
+  test:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+          ref: ${{ github.sha }}
+      - name: Run tests
+        run: python3 tests/run_all.py
+
+  package:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Prepare manual release version
@@ -65,8 +75,8 @@ jobs:
             exit 1
           }
 
-      - name: Build Mac and Windows packages
-        run: packaging/build.sh
+      - name: Build Windows package
+        run: bash packaging/build-windows.sh
 
       - name: Upload packages
         if: github.event_name == 'workflow_dispatch'
@@ -74,7 +84,6 @@ jobs:
         with:
           name: dnd-rules-assistant-packages
           path: |
-            dist/DnD-Rules-Assistant-mac.zip
             dist/DnD-Rules-Assistant-windows.zip
           if-no-files-found: error
 
@@ -91,7 +100,7 @@ jobs:
           git tag "v${VERSION}"
           git push --atomic origin HEAD:refs/heads/main "refs/tags/v${VERSION}"
 
-      - name: Publish Windows 10/11 release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', steps.version.outputs.version) || github.ref_name }}
@@ -99,5 +108,20 @@ jobs:
           gh release create "${TAG}" \
             dist/DnD-Rules-Assistant-windows.zip \
             --verify-tag \
-            --title "DnD Rules Assistant for Windows 10/11 ${TAG#v}" \
-            --notes "Portable 64-bit package for Windows 10 and Windows 11."
+            --title "DnD Rules Assistant ${TAG#v}" \
+            --notes "Windows 10/11 (64-bit) package."
+
+      - name: Publish update manifest
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', steps.version.outputs.version) || github.ref_name }}
+        run: |
+          UPDATE_OUT="${RUNNER_TEMP}/update.json" python3 packaging/make_update.py "DnD Rules Assistant ${TAG#v}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -f -B main origin/main
+          cp "${RUNNER_TEMP}/update.json" docs/update.json
+          git add docs/update.json
+          git commit -m "Publish update manifest for ${TAG}" \
+            -m "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"
+          git push origin HEAD:refs/heads/main

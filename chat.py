@@ -143,7 +143,7 @@ def main():
         pass
     docs, n_sources = library.stats() if library else (0, 0)
     lib_note = f"library: {docs:,} articles from {n_sources} sources" if library else "no library found"
-    connectivity = "web search" if web_search.enabled() else "offline"
+    connectivity = "web search" if web_search.available() else "offline"
     print(f"{BOLD}{model.removesuffix(':latest')}{RESET} {DIM}· {connectivity} · {lib_note}{RESET}")
     print(f"{DIM}Ask anything. /sources shows what the last answer read, /open N opens one, /reasoning shows how it "
           f"reasoned, /new starts over, /think sets how much it may reason, /limit sets the answer length limit, /bye quits.{RESET}")

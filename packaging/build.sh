@@ -85,10 +85,10 @@ if [ "$TARGET" = dev ]; then
   rm -rf "$DEV_RES/python/lib/python3.12/site-packages/PyObjCTest"
   tar -xzf "$(fetch_ollama ollama-darwin.tgz)" -C "$DEV_RES/ollama"
   ln -s "$REPO" "$DEV_RES/app"
-  clang -O2 -arch arm64 -mmacosx-version-min=14.0 -DSURVIVAL_LLM_DEV "$HERE/launcher.c" \
+  clang -O2 -arch arm64 -mmacosx-version-min=14.0 -DDND_LLM_DEV "$HERE/launcher.c" \
     -o "$DEV_APP/Contents/MacOS/DnD Rules Assistant Dev" -I"$DEV_RES/python/include/python3.12" -L"$DEV_RES/python/lib" \
     -lpython3.12 -Wl,-rpath,@executable_path/../Resources/python/lib
-  printf '%s\n' "SURVIVAL_LLM_DEV=1" "SURVIVAL_LLM_APP_DIR=$PROFILE" "SURVIVAL_LLM_FILES=$PROFILE/files" > "$DEV_RES/dev.env"
+  printf '%s\n' "DND_LLM_DEV=1" "DND_LLM_APP_DIR=$PROFILE" "DND_LLM_FILES=$PROFILE/files" > "$DEV_RES/dev.env"
   info_plist "DnD Rules Assistant Dev" org.dnd-rules-assistant.dev > "$DEV_APP/Contents/Info.plist"
   [ -f "$HERE/AppIcon.icns" ] && cp "$HERE/AppIcon.icns" "$DEV_RES/"
   echo "Built $DEV_APP"

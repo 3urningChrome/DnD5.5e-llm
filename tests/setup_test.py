@@ -19,8 +19,8 @@ import zipfile
 from unittest.mock import patch
 
 TMP = tempfile.mkdtemp(prefix="setup-test-")
-os.environ.update(SURVIVAL_LLM_APP_DIR=os.path.join(TMP, "settings"), SURVIVAL_LLM_FILES=os.path.join(TMP, "files"),
-                  SURVIVAL_LLM_LIBRARY=os.path.join(TMP, "library"), OLLAMA_HOST="127.0.0.1:9")
+os.environ.update(DND_LLM_APP_DIR=os.path.join(TMP, "settings"), DND_LLM_FILES=os.path.join(TMP, "files"),
+                  DND_LLM_LIBRARY=os.path.join(TMP, "library"), OLLAMA_HOST="127.0.0.1:9")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "app"))
 import server  # noqa: E402
@@ -93,8 +93,8 @@ cases = [
     (__import__("socket").gaierror(8, "nodename nor servname provided"), "network"),
     (OSError(errno.ENETUNREACH, "Network is unreachable"), "network"),
     # the disk, not the internet (review, Oct 28): say so, and don't retry forever
-    (PermissionError(13, "Permission denied", "/Volumes/USB/Survival LLM Library.download"), None),
-    (OSError(errno.EFBIG, "File too large", "/Volumes/STICK/Survival LLM Library.partial/index.sqlite"), None),
+    (PermissionError(13, "Permission denied", "/Volumes/USB/DnD Rules Assistant Library.download"), None),
+    (OSError(errno.EFBIG, "File too large", "/Volumes/STICK/DnD Rules Assistant Library.partial/index.sqlite"), None),
     (OSError(errno.EROFS, "Read-only file system", "/Volumes/CD/x"), None),
 ]
 for exc, want in cases:
@@ -128,7 +128,7 @@ server.installed_pack = lambda: {"id": have["pack"], "version": "x"} if have["pa
 server.installed_models = lambda: None if have["models"] is None else list(have["models"])
 server.ollama_locations = lambda: ("/Applications/Ollama.app", None) if have["engine"] else (None, None)
 server.start_ollama = lambda: None
-server.library_packs = lambda: [{"id": "lite", "label": "Essentials: medical (1.3 GB)", "gb": 1.3, "parts": []},
+server.library_packs = lambda: [{"id": "lite", "label": "D&D rules (1.3 GB)", "gb": 1.3, "parts": []},
                                 {"id": "full", "label": "Everything: more (8.8 GB)", "gb": 8.8, "parts": []}]
 plan = {"pack": "lite", "model": "granite4.2:8b"}
 check("library first", server.setup_step(plan)[:2] == ("library", "library:lite"), server.setup_step(plan))
@@ -368,7 +368,7 @@ server.LIB = saved_lib
 # ---------- a move whose rename fails leaves the library working where it was ----------
 version, where = server.lib_version[0], server.LIB
 try:
-    server.use_library_dir(os.path.join(TMP, "nowhere", "deeper", "Survival LLM Library"),
+    server.use_library_dir(os.path.join(TMP, "nowhere", "deeper", "DnD Rules Assistant Library"),
                            move_from=os.path.join(TMP, "does-not-exist"))
     failed = ""
 except RuntimeError as exc:

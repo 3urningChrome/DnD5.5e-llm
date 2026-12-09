@@ -6,7 +6,6 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -15,7 +14,9 @@ from campaign import CampaignStore, ConflictError
 
 class CampaignStorageTest(unittest.TestCase):
     def setUp(self):
-        self.path = "campaign-test-" + uuid.uuid4().hex + ".sqlite"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, "campaign.sqlite")
         self.store = CampaignStore(self.path)
         self.campaign = self.store.create_campaign("First", role="dm")["id"]
 

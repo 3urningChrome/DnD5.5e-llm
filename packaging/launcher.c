@@ -1,6 +1,6 @@
 // D&D Rules Assistant's Mac launcher: runs bundled Python inside this process, so macOS treats it as the app
 // (its own Dock icon, name and menu) instead of as "Python". build.sh compiles it into Contents/MacOS.
-// Compiled with -DSURVIVAL_LLM_DEV, it is the dev copy's (bin/dev): its own log, and settings from dev.env.
+// Compiled with -DDND_LLM_DEV, it is the dev copy's (bin/dev): its own log, and settings from dev.env.
 #include <Python.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
@@ -9,7 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#ifdef SURVIVAL_LLM_DEV
+#ifdef DND_LLM_DEV
 #define LOG_NAME "DnD Rules Assistant Dev.log"
 #else
 #define LOG_NAME "DnD Rules Assistant.log"
@@ -32,7 +32,7 @@ int main(int argc, char **argv) {
         freopen(log, "a", stderr);
         setvbuf(stdout, NULL, _IOLBF, 0);
     }
-#ifdef SURVIVAL_LLM_DEV
+#ifdef DND_LLM_DEV
     // KEY=value lines that keep the dev copy apart from the installed app (its own settings folder). Ones already
     // in the environment win, so bin/dev --fresh can point it somewhere else.
     char env[PATH_MAX], line[4096];

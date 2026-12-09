@@ -40,7 +40,7 @@ notes = args[args.index("--notes") + 1] if "--notes" in args else None
 values = {args.index(flag) + 1 for flag in ("--base-url", "--part-mb", "--version", "--notes") if flag in args}
 packs = [a.split("=", 1) for i, a in enumerate(args) if i not in values and "=" in a and not a.startswith("--")]
 if not packs or len(packs) != 1 or packs[0][0] not in LABELS:
-    sys.exit("only one verified dnd-2024=DIR pack may be published; survival and general-reference packs are disabled")
+    sys.exit("only one verified dnd-2024=DIR pack may be published")
 out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "dist", "packs")
 
 
@@ -70,7 +70,6 @@ for pack_id, folder in packs:
         passages = db.execute("SELECT COUNT(*) FROM passages").fetchone()[0]
     except sqlite3.OperationalError as exc:
         sys.exit(f"{folder} is not a verified D&D SRD library (missing source metadata): {exc}")
-    db.close()
     by_key = {row[0]: row for row in rows}
     srd = by_key.get("dnd-srd-2024")
     community = by_key.get("your5e-monsters")
@@ -91,6 +90,20 @@ for pack_id, folder in packs:
                    for key, (edition, digest, author) in WORLDBUILDING.items()
                    if (row := by_key.get(key)))):
         sys.exit(f"{folder} must contain only the completed, attributed SRD 5.2.1 and approved additional sources")
+    try:
+        indexed_files = {row[0] for row in db.execute("SELECT path FROM files")}
+    except sqlite3.OperationalError as exc:
+        sys.exit(f"{folder} is missing the library file index: {exc}")
+    finally:
+        db.close()
+    text_dir = os.path.join(folder, "text")
+    actual_files = set()
+    for root, dirs, files in os.walk(text_dir):
+        if any(os.path.islink(os.path.join(root, name)) for name in dirs + files):
+            sys.exit(f"{text_dir} must not contain symbolic links")
+        actual_files.update(os.path.relpath(os.path.join(root, name), text_dir) for name in files)
+    if not indexed_files or actual_files != indexed_files:
+        sys.exit(f"{text_dir} must contain exactly the indexed library files; use a fresh library build")
     articles, sources = sum(row[5] for row in rows), len(rows)
     os.makedirs(out_dir, exist_ok=True)
     zip_path = os.path.join(out_dir, f"library-{pack_id}.zip")

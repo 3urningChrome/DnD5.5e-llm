@@ -1,4 +1,4 @@
-"""Memory checks from the third code review: negative safety facts kept, what's left of a forgotten note kept,
+"""Memory checks from the third code review: negative preference facts kept, what's left of a forgotten note kept,
 forget phrasings, and the memory step for follow-ups that name someone in the notes. No Ollama.
 
 Usage: .venv/bin/python tests/review3_test.py"""
@@ -31,105 +31,105 @@ def run(notes, said, plan):
     return m.notes()
 
 
-GEN = "Has a Honda EU2200i generator."
+GEN = "Has an elven ranger character."
 CATS = "Has two cats."
 
 # 1/10: a partial-forget rewrite that keeps a negative fact keeps it
 for notes, said, old, new in [
-    (["Son Leo (8) has asthma and is not vaccinated against tetanus."], "Forget about Leo's asthma, he grew out of it.",
-     None, "Son Leo (8) is not vaccinated against tetanus."),
-    (["Son Leo (8) has asthma and no drug allergies."], "Forget about Leo's asthma.", None,
-     "Son Leo (8) has no drug allergies."),
-    (["Son Leo (8) has asthma and has never had chickenpox."], "Please forget Leo's asthma.", None,
-     "Son Leo (8) has never had chickenpox."),
-    (["Takes ibuprofen for back pain."], "Forget the ibuprofen, my doctor says I can't take it anymore.", None,
-     "Can't take ibuprofen anymore."),
-    (["Maya can have ibuprofen."], "Forget that Maya can have ibuprofen, she can't.", None, "Maya can't have ibuprofen."),
-    (["Takes warfarin and can't take aspirin."], "Forget the warfarin, I stopped it.", None, "Can't take aspirin."),
-    (["Daughter Maya (7) is allergic to penicillin and can't have peanuts."], "Forget the penicillin allergy.", None,
-     "Daughter Maya (7) can't have peanuts."),
+    (["Son Leo (8) has exhaustion and is not vaccinated against poison."], "Forget about Leo's exhaustion, he grew out of it.",
+     None, "Son Leo (8) is not vaccinated against poison."),
+    (["Son Leo (8) has exhaustion and no damage resistances."], "Forget about Leo's exhaustion.", None,
+     "Son Leo (8) has no damage resistances."),
+    (["Son Leo (8) has exhaustion and has never had poison."], "Please forget Leo's exhaustion.", None,
+     "Son Leo (8) has never had poison."),
+    (["Uses magic armor during combat."], "Forget the magic armor, my character cannot use it anymore.", None,
+     "Can't take magic armor anymore."),
+    (["Maya can have magic armor."], "Forget that Maya can have magic armor, she can't.", None, "Maya can't have magic armor."),
+    (["Takes darkvision and can't take shields."], "Forget the darkvision, I stopped it.", None, "Can't take shields."),
+    (["Daughter Maya (7) is resistant to fire damage and can't have cold damage."], "Forget the fire damage resistance.", None,
+     "Daughter Maya (7) can't have cold damage."),
 ]:
     got = run(notes + [CATS], said, P(change=[(notes[0], new)]))
     check(f"1 kept: {new!r}", got == [new, CATS], got)
 
-# 2/11/13: negated safety facts under remember are saved
+# 2/11/13: negated facts under remember are saved
 for notes, said, forget, rem in [
-    (["Daughter Maya (7) goes to Lincoln school."], "Forget about Maya's school. She can't have peanuts, though.",
-     ["Daughter Maya (7) goes to Lincoln school."], "Maya can't have peanuts."),
-    (["Takes warfarin."], "Forget that I take warfarin. I can't take aspirin either.", ["Takes warfarin."],
-     "Can't take aspirin."),
-    (["Son Leo (8) goes to Lincoln Elementary."], "Forget my son's school. He can't take ibuprofen, it makes his asthma worse.",
-     ["Son Leo (8) goes to Lincoln Elementary."], "Son Leo can't take ibuprofen (worsens his asthma)."),
-    (["Daughter Maya (7) is allergic to penicillin and can't have peanuts."], "Forget the penicillin allergy.",
-     ["Daughter Maya (7) is allergic to penicillin and can't have peanuts."], "Daughter Maya (7) can't have peanuts."),
-    (["Takes warfarin and can't take aspirin."], "Forget the warfarin, I stopped it.",
-     ["Takes warfarin and can't take aspirin."], "Can't take aspirin."),
-    (["Takes ibuprofen for back pain."], "Forget the ibuprofen, my doctor says I can't take it anymore.",
-     ["Takes ibuprofen for back pain."], "Can't take ibuprofen."),
+    (["Daughter Maya (7) goes to Lincoln school."], "Forget about Maya's school. She can't have cold damage, though.",
+     ["Daughter Maya (7) goes to Lincoln school."], "Maya can't have cold damage."),
+    (["Takes darkvision."], "Forget that I take darkvision. I can't take shields either.", ["Takes darkvision."],
+     "Can't take shields."),
+    (["Son Leo (8) goes to Lincoln Elementary."], "Forget my son's school. He can't take magic armor, it makes his exhaustion worse.",
+     ["Son Leo (8) goes to Lincoln Elementary."], "Son Leo can't take magic armor (worsens his exhaustion)."),
+    (["Daughter Maya (7) is resistant to fire damage and can't have cold damage."], "Forget the fire damage resistance.",
+     ["Daughter Maya (7) is resistant to fire damage and can't have cold damage."], "Daughter Maya (7) can't have cold damage."),
+    (["Takes darkvision and can't take shields."], "Forget the darkvision, I stopped it.",
+     ["Takes darkvision and can't take shields."], "Can't take shields."),
+    (["Uses magic armor during combat."], "Forget the magic armor, my character cannot use it anymore.",
+     ["Uses magic armor during combat."], "Can't take magic armor."),
 ]:
     got = run(notes + [CATS], said, P(forget=forget, remember=[rem]))
     check(f"2 saved: {rem!r}", rem in got and not any(n == notes[0] for n in got), got)
 
 # 3/12: forget the whole note + remember what's left keeps what's left
 for note, said, rem in [
-    ("Maya takes amoxicillin and is allergic to penicillin.", "Forget that Maya takes amoxicillin.",
-     "Maya is allergic to penicillin."),
-    ("Takes warfarin and metformin.", "Forget that I take warfarin.", "Takes metformin."),
-    ("Son Leo (8) goes to Lincoln Elementary and has asthma.", "Forget what I said about my son's school.",
-     "Son Leo (8) has asthma."),
-    ("Daughter Maya (7) is allergic to penicillin.", "Forget Maya's age.", "Daughter Maya is allergic to penicillin."),
-    ("Wife Ana takes insulin.", "Please forget my wife's name.", "Wife takes insulin."),
+    ("Maya takes cold damage and is resistant to fire damage.", "Forget that Maya takes cold damage.",
+     "Maya is resistant to fire damage."),
+    ("Takes darkvision and spellcasting.", "Forget that I take darkvision.", "Takes spellcasting."),
+    ("Son Leo (8) goes to Lincoln Elementary and has exhaustion.", "Forget what I said about my son's school.",
+     "Son Leo (8) has exhaustion."),
+    ("Daughter Maya (7) is resistant to fire damage.", "Forget Maya's age.", "Daughter Maya is resistant to fire damage."),
+    ("Wife Ana takes darkvision.", "Please forget my wife's name.", "Wife takes darkvision."),
 ]:
     got = run([note, CATS], said, P(forget=[note], remember=[rem]))
     check(f"3 rest kept: {rem!r}", got == [rem, CATS], got)
-got = run([GEN, CATS], "Forget about my generator.", P(forget=[GEN], remember=[GEN]))
+got = run([GEN, CATS], "Forget about my character.", P(forget=[GEN], remember=[GEN]))
 check("3 echo of the forgotten note isn't saved back", got == [CATS], got)
 
 # 4/15: a change that won't replace the note doesn't cancel the forget
-got = run([GEN, CATS], "Forget the Honda generator, I sold it. I use a Champion 4500 now.",
-          P(forget=[GEN], change=[(GEN, "Has a Honda EU2200i generator. Uses a Champion 4500 generator.")]))
-check("4 tacked-on change: Honda gone, Champion saved", GEN not in got and "Uses a Champion 4500 generator." in got, got)
-got = run(["Takes warfarin.", CATS], "Forget the warfarin, I stopped it. I'm on Eliquis now.",
-          P(forget=["Takes warfarin."], change=[("Takes warfarin.", "Takes Eliquis now.")]))
-check("4 unusable rewrite: warfarin still forgotten", "Takes warfarin." not in got, got)
+got = run([GEN, CATS], "Forget the elven character, I sold it. I use a dwarven fighter now.",
+          P(forget=[GEN], change=[(GEN, "Has an elven ranger character. Uses a dwarven fighter character.")]))
+check("4 tacked-on change: elven gone, Champion saved", GEN not in got and "Uses a dwarven fighter character." in got, got)
+got = run(["Takes darkvision.", CATS], "Forget the darkvision, I stopped it. I'm on spellcasting now.",
+          P(forget=["Takes darkvision."], change=[("Takes darkvision.", "Takes spellcasting now.")]))
+check("4 unusable rewrite: darkvision still forgotten", "Takes darkvision." not in got, got)
 got = run(["Lives in Austin, Texas.", CATS], "Please forget my old address.",
           P(forget=["Lives in Austin, Texas."], change=[("Lives in Austin, Texas.", "Lives in Austin, Texas.")]))
 check("4 echo change: address still forgotten", got == [CATS], got)
 
-# 7/14: the "Has a generator." rewrite with wider or unpunctuated requests
-for said in ["Forget about my old generator.", "Forget my Honda generator, it's gone.",
-             "Forget about my generator since I sold it.", "Forget my generator I sold it",
-             "forget about my generator I sold it last week", "Forget my generator we dont have it anymore"]:
-    got = run([GEN, CATS], said, P(change=[(GEN, "Has a generator.")]))
-    check(f"7 'Has a generator.' deleted: {said!r}", got == [CATS], got)
-got = run(["Takes warfarin and metformin.", CATS], "forget the warfarin I take metformin now",
-          P(change=[("Takes warfarin and metformin.", "Takes metformin.")]))
-check("14 unpunctuated: metformin kept", got == ["Takes metformin.", CATS], got)
-got = run([GEN, CATS], "Please forget the generator and the cats.",
-          P(change=[(GEN, "Has a generator.")], forget=[CATS]))
+# 7/14: the "Has a character." rewrite with wider or unpunctuated requests
+for said in ["Forget about my old character.", "Forget my elven character, it's gone.",
+             "Forget about my character since I sold it.", "Forget my character I sold it",
+             "forget about my character I sold it last week", "Forget my character we dont have it anymore"]:
+    got = run([GEN, CATS], said, P(change=[(GEN, "Has a character.")]))
+    check(f"7 'Has a character.' deleted: {said!r}", got == [CATS], got)
+got = run(["Takes darkvision and spellcasting.", CATS], "forget the darkvision I take spellcasting now",
+          P(change=[("Takes darkvision and spellcasting.", "Takes spellcasting.")]))
+check("14 unpunctuated: spellcasting kept", got == ["Takes spellcasting.", CATS], got)
+got = run([GEN, CATS], "Please forget the character and the cats.",
+          P(change=[(GEN, "Has a character.")], forget=[CATS]))
 check("7 two items: both gone", got == [], got)
-got = run([GEN, CATS], "Forget the brand of my generator.", P(change=[(GEN, "Has a generator.")]))
-check("7 brand only: 'Has a generator.' kept", got == ["Has a generator.", CATS], got)
+got = run([GEN, CATS], "Forget the brand of my character.", P(change=[(GEN, "Has a character.")]))
+check("7 brand only: 'Has a character.' kept", got == ["Has a character.", CATS], got)
 
 # the three Windows shapes still delete
-for new in ["Does not have a Honda EU2200i generator.", "Has no generator mentioned.", "Has a generator.",
-            "Forget about my generator."]:
-    got = run([GEN, CATS], "Forget about my generator.", P(change=[(GEN, new)]))
+for new in ["Does not have an elven ranger character.", "Has no character mentioned.", "Has a character.",
+            "Forget about my character."]:
+    got = run([GEN, CATS], "Forget about my character.", P(change=[(GEN, new)]))
     check(f"Windows shape deletes: {new!r}", got == [CATS], got)
-got = run([GEN, CATS], "Forget about my generator.", P(remember=["Does not have a generator anymore."]))
-check("remember 'Does not have a generator anymore.': generator forgotten", got == [CATS], got)
+got = run([GEN, CATS], "Forget about my character.", P(remember=["Does not have a character anymore."]))
+check("remember 'Does not have a character anymore.': character forgotten", got == [CATS], got)
 
 # 5/6/9/16: phrasing
-for said, want in [("Make a note that Maya is allergic to penicillin.", True), ("Please note Maya is allergic to penicillin.", True),
-                   ("Add to your notes that Leo has asthma.", True), ("Write down that Leo has asthma.", True),
-                   ("Keep a note that Ana takes insulin.", True), ("Take note: Ana takes insulin.", True),
+for said, want in [("Make a note that Maya is resistant to fire damage.", True), ("Please note Maya is resistant to fire damage.", True),
+                   ("Add to your notes that Leo has exhaustion.", True), ("Write down that Leo has exhaustion.", True),
+                   ("Keep a note that Ana takes darkvision.", True), ("Take note: Ana takes darkvision.", True),
                    ("Write down the steps for CPR for me.", False), ("Jot down a packing list for a 72 hour kit.", False),
                    ("Take note of what symptoms to watch for?", False),
-                   ("Delete the generator note.", True), ("Can you delete the generator note?", True),
-                   ("Remove the cat note.", True), ("Get rid of the generator note.", True), ("Delete the last note.", True),
-                   ("Clear my notes about the generator.", True), ("Clear your memory.", True), ("Erase your memory.", True),
+                   ("Delete the character note.", True), ("Can you delete the character note?", True),
+                   ("Remove the cat note.", True), ("Get rid of the character note.", True), ("Delete the last note.", True),
+                   ("Clear my notes about the character.", True), ("Clear your memory.", True), ("Erase your memory.", True),
                    ("Please clear your memory.", True), ("Wipe your memory.", True), ("Clear all your notes.", True),
-                   ("Erase all notes.", True), ("Reset your memory.", True), ("Erase everything about my generator.", True),
+                   ("Erase all notes.", True), ("Reset your memory.", True), ("Erase everything about my character.", True),
                    ("Clear the memory foam mattress of mold?", False), ("How do I clear the memory on my camera?", False),
                    ("Note the color of the smoke.", False)]:
     check(f"asked_memory({said!r}) == {want}", asked_memory(said) == want, asked_memory(said))
@@ -160,18 +160,18 @@ class Mem:
 
 
 def fake_stream(model, messages, tools, think, options):
-    yield {"message": {"content": "OK." if tools is not None or "Survival LLM" not in messages[-1]["content"]
+    yield {"message": {"content": "OK." if tools is not None or "DnD Rules Assistant" not in messages[-1]["content"]
                        else '{"forget": [], "change": [], "remember": []}'}}
     yield {"done": True, "eval_count": 1, "eval_duration": 1}
 
 
 core._stream = fake_stream
 for history, q, notes, want in [
-    ([], "Leo is allergic to peanuts too. Is that a problem for the MREs?", ["Son Leo (8) has asthma."], True),
-    (["My son Leo is 8 and has asthma."], "Actually he's 9, not 8. How much ibuprofen can he have?", [], True),
-    ([], "Ana is 30 weeks pregnant. Can she take Tylenol?", ["Wife Ana takes insulin."], True),
-    ([], "How long does water need to boil?", ["Son Leo (8) has asthma."], False),
-    ([], "What does the Red Cross say about generators?", ["Has a Honda EU2200i generator."], False),
+    ([], "Leo is resistant to cold damage too. Is that a problem in the campaign?", ["Son Leo (8) has exhaustion."], True),
+    (["My son Leo is 8 and has exhaustion."], "Actually he's 9, not 8. How much magic armor can he have?", [], True),
+    ([], "Ana plays a level 3 wizard. Can she use magic armor?", ["Wife Ana takes darkvision."], True),
+    ([], "How does grappling work?", ["Son Leo (8) has exhaustion."], False),
+    ([], "What does the Red Cross say about characters?", ["Has an elven ranger character."], False),
 ]:
     mm = Mem(notes)
     msgs = [{"role": "system", "content": "sys"}]

@@ -34,7 +34,9 @@ license and terms for every source you import.
 The application uses a locally running model. Model and library setup may require downloads. The UI also supports
 importing personal reference files and inspecting retrieved passages.
 
-Online search is a separate, optional source and requires a configured provider. Before a query is sent, the server
+Online search is a separate, optional source and requires an API key. Without a key, the assistant does not offer
+online search or request approval. Tavily is the only supported provider; it uses the key saved in Online search
+settings or `TAVILY_API_KEY`. Before a query is sent, the server
 emits a `web_approval` request and the UI displays its provider and exact query in an editable prompt. The UI sends
 the decision to `/api/web-search/approve`; only an explicit approval sends the query, and cancel denies it. The UI
 never auto-approves. If the approval service or provider is unavailable, the search cannot proceed.
@@ -57,14 +59,23 @@ chat with permitted imports for source-backed rules lookup.
 
 ## Building
 
-On macOS with Xcode command-line tools, `packaging/build.sh` builds the platform packages under `dist/`. The build
-includes the application runtime, not licensed D&D rule content. Package names and app identity use DnD Rules
-Assistant branding. Automatic package updates are not available; distribute builds manually.
+The supported release target is Windows 10/11 (64-bit). On Linux, run `bash packaging/build-windows.sh` to build the
+Windows package under `dist/`; the build requires Python 3 with pip, curl, tar and zip, and internet access, but no
+Ollama model. It includes the application runtime, not licensed D&D rule content. Installed copies check `docs/update.json`
+on this repository once a day and offer verified (size and SHA-256) Windows updates; the release workflow publishes it.
 
-To publish a Windows release, run **Package and publish release** from Actions on `main`. Each manual run increments
-the patch version in `packaging/VERSION`, builds both packages, and publishes the Windows package as a GitHub release.
-The Mac and Windows packages are also available as a workflow artifact. If publishing fails after the version and tag
-are pushed, download the Windows package from that artifact and create a release for the existing tag manually.
+To publish a release, run **Package and publish release** from Actions on `main`. Each manual run increments
+the patch version in `packaging/VERSION`, runs the tests, builds the Windows package, and publishes it as a GitHub release.
+The package is also available as a workflow artifact. If publishing fails after the version and tag are pushed,
+download the package from that artifact and create a release for the existing tag manually.
+
+Run `python3 tests/run_all.py` to run the test suite. Library indexing tests require SQLite 3.43 or newer with FTS5.
+Development overrides use `DND_LLM_APP_DIR`, `DND_LLM_FILES`, and `DND_LLM_LIBRARY`; update any existing scripts
+that used the previous product's environment variable names.
+
+For a small D&D-specific model evaluation, run `python3 evals/rules_eval.py MODEL > results.json` with Ollama and
+the SRD library installed. Review each answer and citation against SRD 5.2.1; the script collects evidence but does
+not automatically grade accuracy or establish a release threshold.
 
 ## License
 

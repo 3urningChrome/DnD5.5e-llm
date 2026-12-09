@@ -62,36 +62,28 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
         ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
 
 # Models the app offers. mac/win are Ollama names; min_ram is total memory in GB; gb is the download size.
-# Picks and blurbs come from evals/retrieval_eval.py (22 blackout and first-aid questions answered with the library).
 CATALOG = [
     {"key": "nemotron-super", "name": "Nemotron 3.5 Super", "maker": "NVIDIA", "min_ram": 128,
      "mac": "nemotron-3.5-super:120b-a12b-nvfp4", "win": "nemotron-3.5-super:120b-a12b", "gb": {"mac": 80, "win": 90},
-     "blurb": {"mac": "The smartest option: knows the most and is the least likely to make things up. Quick on Apple Silicon.",
-               "win": "The smartest option: knows the most and is the least likely to make things up. Needs a powerful PC."}},
+     "blurb": {"mac": "A large model for high-memory Apple Silicon computers.",
+               "win": "A large model that needs a powerful PC."}},
     {"key": "qwen-27b", "name": "Qwen3.8 27B", "maker": "Alibaba", "min_ram": 32,
      "mac": "qwen3.8:27b-mlx", "win": "qwen3.8:27b", "gb": {"mac": 18, "win": 18},
-     "blurb": {"mac": "Careful and thorough: looks things up for every question. A great fit for 32-64 GB Macs.",
-               "win": "Careful and thorough, but slow unless your PC has a graphics card with 24 GB of memory."}},
+     "blurb": {"mac": "A model for Macs with at least 32 GB of memory.",
+               "win": "May be slow without a graphics card with 24 GB of memory."}},
     {"key": "nemotron-lightning", "name": "Nemotron 3.5 Lightning", "maker": "NVIDIA", "min_ram": 32,
      "mac": "nemotron-3.5-lightning:30b-a3b-nvfp4", "win": "nemotron-3.5-lightning:30b-a3b", "gb": {"mac": 19, "win": 25},
-     "blurb": {"mac": "The fastest: answers in a few seconds and saves battery. Sometimes misses details.",
-               "win": "The best choice for most PCs: accurate and careful. Expect up to a minute per answer "
-                      "on a typical PC."}},
+     "blurb": {"mac": "A model for Macs with at least 32 GB of memory.",
+               "win": "A model for PCs with at least 32 GB of memory."}},
     {"key": "granite-8b", "name": "Granite 4.2 8B", "maker": "IBM", "min_ram": 12,
      "mac": "granite4.2:8b", "win": "granite4.2:8b", "gb": {"mac": 6, "win": 6},
-     "blurb": {"mac": "For 16 GB computers. Always looks things up and shows its sources, but makes more mistakes "
-                      "than the bigger models, so check the source.",
-               "win": "For 16 GB computers. Always looks things up and shows its sources, but makes more mistakes "
-                      "than the bigger models, so check the source."}},
+     "blurb": {"mac": "A smaller model for computers with limited memory. Check its sources.",
+               "win": "A smaller model for computers with limited memory. Check its sources."}},
     {"key": "gemma-e4b", "name": "Gemma 4 E4B", "maker": "Google", "min_ram": 12,
      "mac": "gemma4:latest", "win": "gemma4:latest", "gb": {"mac": 10, "win": 10},
-     "blurb": {"mac": "Small and very fast, for 16 GB computers. Often answers from memory instead of the library, "
-                      "so check what it says.",
-               "win": "Small and very fast, for 16 GB computers. Often answers from memory instead of the library, "
-                      "so check what it says."}},
+     "blurb": {"mac": "A smaller model for computers with limited memory. Check its sources.",
+               "win": "A smaller model for computers with limited memory. Check its sources."}},
 ]
-# Order = what to recommend first, from the blind-judged tests in evals/ (README "How the models did").
-# Granite 4.2 3B was dropped: 5 of its 22 test answers could hurt someone, 2 of them fatally.
 # Nemotron Super needs 128 GB: macOS lets the GPU use about three quarters of memory, and the model is 80 GB.
 # Windows doesn't get it: its 90 GB build would run mostly on the processor, far too slowly.
 PREFERENCE = {"mac": ["nemotron-super", "qwen-27b", "nemotron-lightning", "granite-8b", "gemma-e4b"],
@@ -104,11 +96,11 @@ DISK_MARGIN_GB = 5  # keep this much free after a download
 # (packaging/make_packs.py writes it): {"packs": [{"id", "label", "gb", "parts": [{"url", "bytes", "sha256"}]}]}.
 # Packs are zips of index.sqlite + text/, split into parts because GitHub caps release files at 2 GB.
 # It lives on the project's web page (not "latest release"), so app releases and library releases stay independent.
-MANIFEST_URL = (os.environ.get("DND_LLM_MANIFEST") or os.environ.get("SURVIVAL_LLM_MANIFEST")
+MANIFEST_URL = (os.environ.get("DND_LLM_MANIFEST")
                 or "https://raw.githubusercontent.com/3urningChrome/DnD5.5e-llm/main/docs/library-packs.json")
 
-if os.environ.get("SURVIVAL_LLM_APP_DIR"):  # another settings folder, such as the dev copy's (bin/dev)
-    APP_DIR = os.environ["SURVIVAL_LLM_APP_DIR"]
+if os.environ.get("DND_LLM_APP_DIR"):  # another settings folder, such as the dev copy's (bin/dev)
+    APP_DIR = os.environ["DND_LLM_APP_DIR"]
 elif sys.platform == "darwin":
     APP_DIR = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "DnD 5.5e LLM")
 elif os.name == "nt":
@@ -120,7 +112,7 @@ CUSTOM_PROMPT = os.path.join(APP_DIR, "instructions.txt")  # the person's own ed
 web_search.configure_key_file(os.path.join(APP_DIR, "tavily-key"))
 # The person's own files: a folder they can see, beside the library folder rather than in it (installing a library
 # pack replaces that folder), and its index, kept with the settings.
-MY_DIR = os.environ.get("SURVIVAL_LLM_FILES") or search.chosen_folder("files_dir") \
+MY_DIR = os.environ.get("DND_LLM_FILES") or search.chosen_folder("files_dir") \
     or os.path.join(os.path.expanduser("~"), "DnD 5.5e LLM Files")
 MY_DB = os.path.join(APP_DIR, "my-files.sqlite")
 # The AI's notes about the person (memory.py), a plain text file they edit in the app, and the app's settings.
@@ -138,9 +130,10 @@ MAX_UPLOAD = 4 * 1024 ** 3
 my_files_checked = [0.0]  # when the folder was last looked at
 
 # Updates. Each release publishes update.json on the project's web page (packaging/make_update.py writes it):
-# {"version", "date", "notes": [...], "mac": {"url", "bytes", "sha256"}, "windows": {...}}. The app checks it once a
+# {"version", "date", "notes": [...], "windows": {"url", "bytes", "sha256"}}. The app checks it once a
 # day while running (a plain request for a small file, nothing about the person) and when they press Check.
-UPDATES_URL = os.environ.get("DND_LLM_UPDATES") or os.environ.get("SURVIVAL_LLM_UPDATES")
+UPDATES_URL = os.environ.get("DND_LLM_UPDATES",
+                             "https://raw.githubusercontent.com/3urningChrome/DnD5.5e-llm/main/docs/update.json")
 DOWNLOAD_PAGE = "https://github.com/3urningChrome/DnD5.5e-llm"
 FIRST_PACKS = "2026-10-24"  # the library packs' version from before packs said which version they are
 UPDATE_FAILED = os.path.join(APP_DIR, "update-failed.txt")  # left by the Windows updater when it had to roll back
@@ -173,7 +166,7 @@ VERSION = _read_version()
 
 
 def _dev_label(value):
-    """A copy for trying changes before they ship (bin/dev) gets SURVIVAL_LLM_DEV: what it runs, or "1" to read
+    """A copy for trying changes before they ship (bin/dev) gets DND_LLM_DEV: what it runs, or "1" to read
     that from git ("reasoning-view @ 13806f4, with uncommitted changes"). It says so on screen and never updates."""
     if value != "1":
         return value or None
@@ -187,13 +180,13 @@ def _dev_label(value):
     return f"{branch} @ {commit}" + (", with uncommitted changes" if changed else "") if commit else "dev copy"
 
 
-DEV = _dev_label(os.environ.get("SURVIVAL_LLM_DEV"))
+DEV = _dev_label(os.environ.get("DND_LLM_DEV"))
 # bin/dev --new-user: the AI models already on this computer count as not downloaded, so a dev copy can go through the
 # first-run setup the way a new person does. "Downloading" one takes seconds (Ollama has its files) and brings it back.
-HIDDEN = {"on": bool(DEV and os.environ.get("SURVIVAL_LLM_NEW_USER")), "models": None}
+HIDDEN = {"on": bool(DEV and os.environ.get("DND_LLM_NEW_USER")), "models": None}
 # The settings folder's own name for what the page keeps in the browser (the chosen model, Reasoning), so a dev copy's
 # fresh profile starts from nothing there too. The normal app keeps the plain names it has always used.
-PROFILE = hashlib.sha1(APP_DIR.encode()).hexdigest()[:8] if os.environ.get("SURVIVAL_LLM_APP_DIR") else ""
+PROFILE = hashlib.sha1(APP_DIR.encode()).hexdigest()[:8] if os.environ.get("DND_LLM_APP_DIR") else ""
 engine_procs = []   # Ollama processes this app started, stopped when it quits
 
 conversations = {}
@@ -348,9 +341,9 @@ def to_trash(path):
             raise OSError(str(err))
     elif os.name == "nt":
         script = ("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile("
-                  "$env:SURVIVAL_LLM_TRASH, 'AllDialogs', 'SendToRecycleBin')")  # asks before deleting for good
+                  "$env:DND_LLM_TRASH, 'AllDialogs', 'SendToRecycleBin')")  # asks before deleting for good
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], check=True, timeout=60,
-                       env={**os.environ, "SURVIVAL_LLM_TRASH": path}, creationflags=0x08000000)  # no console window
+                       env={**os.environ, "DND_LLM_TRASH": path}, creationflags=0x08000000)  # no console window
     else:
         os.remove(path)
 
@@ -1583,21 +1576,21 @@ WINDOWS_SWAP = """# Run by a copy of DnD 5.5e LLM that is updating itself on Win
 # and leave a note saying why, and in every case start whichever version is in place.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $env:TEMP
-Wait-Process -Id ([int]$env:SLLM_PID) -Timeout 120 -ErrorAction SilentlyContinue
-$dir = $env:SLLM_DIR
+Wait-Process -Id ([int]$env:DND_UPDATE_PID) -Timeout 120 -ErrorAction SilentlyContinue
+$dir = $env:DND_UPDATE_DIR
 try {
-  if (Test-Path -LiteralPath $env:SLLM_OLD) { Remove-Item -LiteralPath $env:SLLM_OLD -Recurse -Force }
+  if (Test-Path -LiteralPath $env:DND_UPDATE_OLD) { Remove-Item -LiteralPath $env:DND_UPDATE_OLD -Recurse -Force }
   $moved = $false
   for ($i = 0; $i -lt 30 -and -not $moved; $i++) {
-    try { Move-Item -LiteralPath $dir -Destination $env:SLLM_OLD; $moved = $true } catch { Start-Sleep -Seconds 2 }
+    try { Move-Item -LiteralPath $dir -Destination $env:DND_UPDATE_OLD; $moved = $true } catch { Start-Sleep -Seconds 2 }
   }
   if (-not $moved) { throw "Something is still using a file in the DnD 5.5e LLM folder." }
-  try { Move-Item -LiteralPath $env:SLLM_NEW -Destination $dir }
-  catch { Move-Item -LiteralPath $env:SLLM_OLD -Destination $dir; throw }
-  Remove-Item -LiteralPath $env:SLLM_OLD -Recurse -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath $env:SLLM_STAGING -Recurse -Force -ErrorAction SilentlyContinue
+  try { Move-Item -LiteralPath $env:DND_UPDATE_NEW -Destination $dir }
+  catch { Move-Item -LiteralPath $env:DND_UPDATE_OLD -Destination $dir; throw }
+  Remove-Item -LiteralPath $env:DND_UPDATE_OLD -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $env:DND_UPDATE_STAGING -Recurse -Force -ErrorAction SilentlyContinue
 } catch {
-  try { Set-Content -LiteralPath $env:SLLM_FAILED -Value $_.Exception.Message -Encoding UTF8 } catch {}
+  try { Set-Content -LiteralPath $env:DND_UPDATE_FAILED -Value $_.Exception.Message -Encoding UTF8 } catch {}
 } finally {
   Start-Process -FilePath (Join-Path $dir 'python\\pythonw.exe') -WorkingDirectory $env:USERPROFILE `
     -ArgumentList ('"' + (Join-Path $dir 'app\\app\\server.py') + '"')
@@ -1617,8 +1610,8 @@ def install_windows(zip_path, folder):
         raise RuntimeError("The update didn't contain the app, so it wasn't installed.")
     script = base64.b64encode(WINDOWS_SWAP.encode("utf-16-le")).decode()
     return {"cmd": ["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", script],
-            "env": {**os.environ, "SLLM_PID": str(os.getpid()), "SLLM_DIR": folder, "SLLM_NEW": new,
-                    "SLLM_OLD": folder + ".old", "SLLM_STAGING": staging, "SLLM_FAILED": UPDATE_FAILED}}
+            "env": {**os.environ, "DND_UPDATE_PID": str(os.getpid()), "DND_UPDATE_DIR": folder, "DND_UPDATE_NEW": new,
+                    "DND_UPDATE_OLD": folder + ".old", "DND_UPDATE_STAGING": staging, "DND_UPDATE_FAILED": UPDATE_FAILED}}
 
 
 def restart_into(helper):
@@ -1711,9 +1704,11 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/web-search":
             try:
                 configured = bool(web_search.tavily_key())
+                available = web_search.available()
             except OSError as exc:
                 return self._send(500, {"error": save_failed(exc, "online search settings")})
             return self._send(200, {"configured": configured, "enabled": web_search.enabled(),
+                                    "available": available,
                                     "provider": web_search.provider_name(),
                                     "environment": bool(os.environ.get("TAVILY_API_KEY", "").strip())})
         if url.path == "/api/memory":

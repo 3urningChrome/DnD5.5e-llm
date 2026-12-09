@@ -50,32 +50,32 @@ def remembered(said, reply, notes=()):
     return m.notes()
 
 
-GEN_Q = "Where can I safely run a generator?"
+GEN_Q = "How can I play a character?"
 check("the question itself isn't saved (Windows: 2 of 2 times)",
-      remembered(GEN_Q, '{"forget": [], "change": [], "remember": ["Where can I safely run a generator?"]}') == [])
+      remembered(GEN_Q, '{"forget": [], "change": [], "remember": ["How can I play a character?"]}') == [])
 check("nor the question without its question mark",
-      remembered(GEN_Q, '{"forget": [], "change": [], "remember": ["Where can I safely run a generator"]}') == [])
+      remembered(GEN_Q, '{"forget": [], "change": [], "remember": ["How can I play a character"]}') == [])
 check("a fact said on the way to a question is still saved",
-      remembered("I have a Honda generator. Where can I run it?",
-                 '{"forget": [], "change": [], "remember": ["Has a Honda generator."]}') == ["Has a Honda generator."])
-got = remembered("My son Leo is 8 and has asthma. Can he use a rescue inhaler in the cold?",
-                 '{"forget": [], "change": [], "remember": ["Son Leo (8) has asthma.", '
-                 '"Can he use a rescue inhaler in the cold?"]}')
-check("the fact stays, the question goes", got == ["Son Leo (8) has asthma."], got)
-got = remembered("Is my generator safe in the garage?",
-                 '{"forget": [], "change": [{"old": "Has a Honda generator.", "new": "Is my generator safe in the garage?"}], '
-                 '"remember": []}', notes=["Has a Honda generator."])
-check("a note isn't changed into a question", got == ["Has a Honda generator."], got)
+      remembered("I have an elven character. How can I play it?",
+                 '{"forget": [], "change": [], "remember": ["Has an elven character."]}') == ["Has an elven character."])
+got = remembered("My son Leo is 8 and has exhaustion. Can he use a a short rest?",
+                 '{"forget": [], "change": [], "remember": ["Son Leo (8) has exhaustion.", '
+                 '"Can he use a a short rest?"]}')
+check("the fact stays, the question goes", got == ["Son Leo (8) has exhaustion."], got)
+got = remembered("Is my character safe in the dungeon?",
+                 '{"forget": [], "change": [{"old": "Has an elven character.", "new": "Is my character safe in the dungeon?"}], '
+                 '"remember": []}', notes=["Has an elven character."])
+check("a note isn't changed into a question", got == ["Has an elven character."], got)
 check("a statement with no question nearby is kept",
-      remembered("My daughter Maya is 7 and allergic to penicillin.",
-                 '{"forget": [], "change": [], "remember": ["Daughter Maya (7) is allergic to penicillin."]}')
-      == ["Daughter Maya (7) is allergic to penicillin."])
-for note, said, want in [("Where can I safely run a generator?", GEN_Q, True),
-                         ("“Where can I safely run a generator?”", GEN_Q, True),
-                         ("Where can I safely run a generator", GEN_Q, True),
-                         ("Has a Honda generator.", "I have a Honda generator. Where can I run it?", False),
-                         ("Allergic to penicillin.", "Can you remember that I'm allergic to penicillin?", False),
-                         ("Lives in Austin, Texas.", "We live in Austin, Texas. What should I do in a heat wave?", False)]:
+      remembered("My daughter Maya is 7 and resistant to fire damage.",
+                 '{"forget": [], "change": [], "remember": ["Daughter Maya (7) is resistant to fire damage."]}')
+      == ["Daughter Maya (7) is resistant to fire damage."])
+for note, said, want in [("How can I play a character?", GEN_Q, True),
+                         ("“How can I play a character?”", GEN_Q, True),
+                         ("How can I play a character", GEN_Q, True),
+                         ("Has an elven character.", "I have an elven character. How can I play it?", False),
+                         ("Resistant to fire damage.", "Can you remember that I'm resistant to fire damage?", False),
+                         ("Lives in Austin, Texas.", "We live in Austin, Texas. What should I do in a dungeon?", False)]:
     check(f"_is_question({note!r}) == {want}", core._is_question(note, said) == want, core._is_question(note, said))
 
 
@@ -84,40 +84,40 @@ class Lib:
     has_personal = False
 
     def labels(self):
-        return ["Ready.gov"]
+        return ["SRD"]
 
     def search(self, query, topic="any", limit=8):
-        return [{"id": 1403312, "title": "Generator safety", "source": "Ready.gov", "official": True,
-                 "snippet": "Never run a generator in a garage."}]
+        return [{"id": 1403312, "title": "Character creation", "source": "SRD", "official": True,
+                 "snippet": "A character can explore a dungeon."}]
 
     def read(self, pid, max_chars=5000):
-        return {"title": "Generator safety", "source": "Ready.gov", "official": True, "url": "",
-                "text": "Never run a generator in a garage, even with the door open.", "next_id": None}
+        return {"title": "Character creation", "source": "SRD", "official": True, "url": "",
+                "text": "A character can explore a dungeon.", "next_id": None}
 
 
 def answer(steps):
     rounds[:] = steps
-    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "How long is fridge food safe in a blackout?"}]
+    msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "How does the Grappled condition work?"}]
     return next(e for e in core.chat_events("nemotron", Lib(), msgs, caps={"tools"}) if e["type"] == "done")["answer"]
 
 
-FAKE = ("Sources: search_library (generator carbon monoxide garage), search_library (food safety power outage), "
-        "read_article (FEMA power outage food safety)")
-BODY = "Keep the fridge door closed. Food stays safe for about 4 hours."
+FAKE = ("Sources: search_library (character grappled condition dungeon), search_library (combat rules combat), "
+        "read_article (SRD combat rules)")
+BODY = "A grappled creature has reduced speed."
 got = answer([[say(f"{FAKE}\n\n{BODY}\n\nSources: none (from my own knowledge)")]])
 check("the tool-call Sources line at the top goes (Windows, Think harder off)",
-      "search_library" not in got and "read_article" not in got and got.startswith("Keep the fridge"), got)
+      "search_library" not in got and "read_article" not in got and got.startswith("A grappled creature"), got)
 check("one Sources line is left: the model's own, saying it used none", got.count("Sources:") == 1 and got.endswith(
       "Sources: none (from my own knowledge)"), got)
 got = answer([[say(f"{BODY}\n\n{FAKE}")]])
 check("a tool-call Sources line at the end is replaced too",
       "search_library" not in got and got.endswith("Sources: none (from its own knowledge)"), got)
-got = answer([[call("search_library", {"query": "generator garage"})], [call("read_article", {"id": 1403312})],
-              [say("Never run it in a garage.\n\nSources: read_article (Generator safety, Ready.gov)")]])
-check("after a real lookup, the line names what it read", got.endswith("Sources: Generator safety (Ready.gov)"), got)
-got = answer([[call("search_library", {"query": "generator garage"})], [call("read_article", {"id": 1403312})],
-              [say("Never run it in a garage.\n\nSources: Generator safety (Ready.gov)")]])
-check("a normal Sources line stays as it was", got == "Never run it in a garage.\n\nSources: Generator safety (Ready.gov)", got)
+got = answer([[call("search_library", {"query": "character dungeon"})], [call("read_article", {"id": 1403312})],
+              [say("A character can explore a dungeon.\n\nSources: read_article (Character creation, SRD)")]])
+check("after a real lookup, the line names what it read", got.endswith("Sources: Character creation (SRD)"), got)
+got = answer([[call("search_library", {"query": "character dungeon"})], [call("read_article", {"id": 1403312})],
+              [say("A character can explore a dungeon.\n\nSources: Character creation (SRD)")]])
+check("a normal Sources line stays as it was", got == "A character can explore a dungeon.\n\nSources: Character creation (SRD)", got)
 
 print(f"\n{len(FAILS)} failed" if FAILS else "\nall passed")
 sys.exit(1 if FAILS else 0)

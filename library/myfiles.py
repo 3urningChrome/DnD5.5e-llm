@@ -23,7 +23,7 @@ LABEL = "Your files"
 ID_OFFSET = 1_000_000_000  # their passages get ids above the library's, so one id names one passage
 KINDS = {".pdf": "PDF", ".docx": "Word", ".odt": "OpenDocument", ".epub": "EPUB", ".html": "web page",
          ".htm": "web page", ".txt": "text", ".md": "text", ".markdown": "text", ".csv": "text"}
-CANT_READ = "Survival LLM can't read this kind of file. It reads PDF, Word, EPUB, web pages and text files."
+CANT_READ = "DnD Rules Assistant can't read this kind of file. It reads PDF, Word, EPUB, web pages and text files."
 MAX_TEXT = 50_000_000  # characters kept from one file (a 1,000-page book is about 3 million)
 IGNORED = re.compile(r"^(\.|~\$)|^(desktop\.ini|thumbs\.db|icon\r)$|\.(part|crdownload|download|tmp)$", re.I)
 
@@ -263,7 +263,7 @@ def _index(db, folder, name, size, mtime):
     except Unreadable as exc:
         status, error = "unreadable", str(exc)
     except Exception:  # a damaged or unusual file: say so rather than stop reading the others
-        status, error = "unreadable", "Couldn't read this file. It may be damaged, or saved in a way Survival LLM doesn't understand."
+        status, error = "unreadable", "Couldn't read this file. It may be damaged, or saved in a way DnD Rules Assistant doesn't understand."
     db.execute("INSERT OR REPLACE INTO items(name, size, mtime, doc_id, status, error, title, passages, added) "
                "VALUES(?,?,?,?,?,?,?,?,?)", (name, size, mtime, doc_id, status, error, title, count, added))
 
@@ -318,7 +318,7 @@ def _pdf(path):
     try:
         from pypdf import PdfReader
     except ImportError:
-        raise Unreadable("Reading PDFs needs pypdf, which this copy of Survival LLM is missing.") from None
+        raise Unreadable("Reading PDFs needs pypdf, which this copy of DnD Rules Assistant is missing.") from None
     reader = PdfReader(path)
     if reader.is_encrypted:
         try:
@@ -326,7 +326,7 @@ def _pdf(path):
         except Exception:
             ok = 0
         if not ok:
-            raise Unreadable("This PDF is protected, so Survival LLM can't open it. Open it, print it to a new PDF "
+            raise Unreadable("This PDF is protected, so DnD Rules Assistant can't open it. Open it, print it to a new PDF "
                              "(Print, then Save as PDF), and add that copy.")
     pages = []
     for page in reader.pages:
@@ -337,7 +337,7 @@ def _pdf(path):
     text = "\n\n".join(p for p in pages if p)
     if len(text) < 40:
         raise Unreadable("This PDF is pictures of pages (a scan or photo) with no text in it. "
-                         "Survival LLM can't read those yet.")
+                         "DnD Rules Assistant can't read those yet.")
     title = ""
     try:
         title = str((reader.metadata or {}).get("/Title") or "")
@@ -436,7 +436,7 @@ def _epub(path):
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
         if "META-INF/encryption.xml" in names and re.search(rb"\.x?html?\b", z.read("META-INF/encryption.xml")):
-            raise Unreadable("This ebook is copy-protected, so Survival LLM can't read it.")
+            raise Unreadable("This ebook is copy-protected, so DnD Rules Assistant can't read it.")
         container = ET.fromstring(z.read("META-INF/container.xml"))
         root = container.find(".//{urn:oasis:names:tc:opendocument:xmlns:container}rootfile").get("full-path")
         opf = ET.fromstring(z.read(root))

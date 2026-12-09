@@ -74,8 +74,7 @@ The **Publish SRD library** workflow is manually run on `main` with a newer `YYY
 It builds the pinned mirror, publishes a separate `library-YYYY-MM-DD` release without changing the
 latest app release, and commits the pack catalog only after publication. If the catalog push fails,
 the release exists but is not advertised; an administrator can check the release and copy its
-`library-packs.json` asset into `docs/library-packs.json`. Existing survival-oriented
-libraries/packs are not eligible for this packaging path.
+`library-packs.json` asset into `docs/library-packs.json`.
 
 ## D&D sources for future evaluation
 
@@ -126,7 +125,3 @@ D&D Beyond Basic Rules, commercial D&D rulebooks, adventures and settings are no
 distinguishes its [Basic Rules from the CC-licensed SRD](https://www.dndbeyond.com/posts/1949-you-can-now-publish-your-own-creations-using-the).
 Do not redistribute them merely because they can be read online or purchased. People can import
 their own permitted references through **Your files**, which is local and separate from published packs.
-
-Legacy personal-build adapters remain in the code but are not part of the D&D pack. Consult the
-[original project's source catalog](https://github.com/3urningChrome/survival-llm-Internet-enabled/blob/main/SOURCES.md)
-for their historical licensing and exclusions before using them.

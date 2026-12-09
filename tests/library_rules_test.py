@@ -38,7 +38,7 @@ def memory_library(source_rows):
                    (source_id, key, label, "rules", edition, source_type, license_text, digest))
         file_id = source_id
         db.execute("INSERT INTO files VALUES(?,?)", (file_id, f"{source_id}.md"))
-        title = "Treatment guide"
+        title = "Grappling guide"
         article = f"# {title}\nSource: {label}\n\n{body}\n\n---\n\n".encode()
         doc_id = source_id
         passage_id = source_id
@@ -326,8 +326,6 @@ class RulesLibraryTests(unittest.TestCase):
                     patch.object(build_library, "TEXT_DIR", os.path.join(library, "text")), \
                     patch.object(build_library, "DB_PATH", os.path.join(library, "index.sqlite")), \
                     patch.object(build_library, "RAW_DIR", raw), \
-                    patch.object(build_library, "ZIM_DIR", os.path.join(repo, "zim")), \
-                    patch.object(build_library, "WIKIHOW_CSV", os.path.join(raw, "wikihow.csv")), \
                     patch.object(build_library, "PUBLIC", True), \
                     patch.object(build_library, "LITE", False), \
                     patch.object(build_library, "ONLY", {"dnd-srd-2024"}), \
@@ -361,20 +359,20 @@ class RulesLibraryTests(unittest.TestCase):
 
     def test_official_sources_receive_no_ranking_boost(self):
         lib = memory_library([
-            ("community", "Community", "", "", "", "Treatment alpha."),
-            ("ready-gov", "Ready.gov", "", "", "", "Treatment bravo."),
+            ("community", "Community", "", "", "", "Grappling alpha."),
+            ("homebrew", "Homebrew", "", "", "", "Grappling bravo."),
         ])
-        results = lib.search("treatment")
-        self.assertEqual([result["source"] for result in results], ["Community", "Ready.gov"])
+        results = lib.search("grappling")
+        self.assertEqual([result["source"] for result in results], ["Community", "Homebrew"])
         self.assertFalse(results[1]["official_2024"])
 
     def test_only_verified_srd_documents_are_marked_2024(self):
         lib = memory_library([
             ("dnd-srd-2024", "D&D 2024 System Reference Document 5.2.1",
-             "SRD 5.2.1", "official_rules", "CC BY 4.0", "Treatment alpha."),
-            ("my-files", "Your files", "", "", "", "Treatment bravo."),
+             "SRD 5.2.1", "official_rules", "CC BY 4.0", "Grappling alpha."),
+            ("my-files", "Your files", "", "", "", "Grappling bravo."),
         ])
-        results = lib.search("treatment")
+        results = lib.search("grappling")
         by_source = {result["source"]: result for result in results}
         official = by_source["D&D 2024 System Reference Document 5.2.1"]
         personal = by_source["Your files"]
@@ -391,22 +389,22 @@ class RulesLibraryTests(unittest.TestCase):
 
     def test_legacy_srd_key_without_edition_metadata_is_not_official_2024(self):
         lib = memory_library([
-            ("dnd-srd-2024", "Legacy D&D index", "", "", "", "Treatment alpha."),
+            ("dnd-srd-2024", "Legacy D&D index", "", "", "", "Grappling alpha."),
         ])
-        result = lib.search("treatment")[0]
+        result = lib.search("grappling")[0]
         self.assertFalse(result["official"])
         self.assertFalse(result["official_2024"])
 
     def test_topic_filter_is_applied_before_search_limit(self):
         rows = [("dnd-srd-2024", "Official SRD", "SRD 5.2.1", "official_rules",
-                 "CC BY 4.0", "Treatment alpha.")]
-        rows.extend((f"world-{i}", "Worldbuilding", "", "worldbuilding", "", "Treatment treatment treatment.")
+                 "CC BY 4.0", "Grappling alpha.")]
+        rows.extend((f"world-{i}", "Worldbuilding", "", "worldbuilding", "", "Grappling grappling grappling.")
                     for i in range(310))
         lib = memory_library(rows)
         lib.db.execute("UPDATE sources SET topic='worldbuilding' WHERE id > 1")
-        self.assertEqual([hit["id"] for hit in lib.search("treatment", topic="rules")], [1])
+        self.assertEqual([hit["id"] for hit in lib.search("grappling", topic="rules")], [1])
         self.assertTrue(all(hit["source"] == "Worldbuilding"
-                            for hit in lib.search("treatment", topic="worldbuilding")))
+                            for hit in lib.search("grappling", topic="worldbuilding")))
 
     def test_packager_rejects_an_empty_srd_index(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -448,6 +446,8 @@ class RulesLibraryTests(unittest.TestCase):
                                          license TEXT, docs INTEGER, source_sha256 TEXT);
                     CREATE TABLE passages(id INTEGER PRIMARY KEY);
                     INSERT INTO passages VALUES(1);
+                    CREATE TABLE files(path TEXT);
+                    INSERT INTO files VALUES('rules.md');
                 """)
                 db.execute("INSERT INTO sources VALUES(?,1,?,?,?,?,?)",
                            ("dnd-srd-2024", "SRD 5.2.1", "official_rules",
@@ -465,6 +465,13 @@ class RulesLibraryTests(unittest.TestCase):
             with zipfile.ZipFile(os.path.join(out, "library-dnd-2024.zip.000")) as archive:
                 self.assertEqual(set(archive.namelist()), {"SOURCES.md", "index.sqlite", "text/rules.md"})
                 self.assertEqual(archive.read("SOURCES.md"), b"SRD attribution")
+            extra = os.path.join(folder, "text", "orphan.md")
+            with open(extra, "w", encoding="utf-8") as f:
+                f.write("Unindexed text")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("exactly the indexed library files", result.stderr)
+            os.remove(extra)
             with sqlite3.connect(os.path.join(folder, "index.sqlite")) as db:
                 db.execute("INSERT INTO sources VALUES(?,1,?,?,?,?,?)",
                            (community_monsters.KEY, "2024-compatible community content", "unofficial",
@@ -491,25 +498,33 @@ class RulesLibraryTests(unittest.TestCase):
             self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
 
     def test_app_dir_override_is_preserved(self):
-        with patch.dict(os.environ, {"SURVIVAL_LLM_APP_DIR": "/custom/app-data"}):
+        with patch.dict(os.environ, {"DND_LLM_APP_DIR": "/custom/app-data"}):
             self.assertEqual(search.app_dir(), "/custom/app-data")
 
-    def test_default_app_dir_and_library_do_not_discover_survival_paths(self):
+    def test_default_app_dir_and_library(self):
         with patch.dict(os.environ, {"HOME": "/home/test"}), patch.object(search.sys, "platform", "linux"):
             self.assertEqual(search.app_dir(), "/home/test/.dnd-5.5e-llm")
-        with patch.dict(os.environ, {"SURVIVAL_LLM_LIBRARY": ""}), \
+        with patch.dict(os.environ, {"DND_LLM_LIBRARY": ""}), \
                 patch.object(search, "chosen_folder", return_value=None), \
                 patch.object(search, "default_library", return_value="/new/dnd-library"):
             self.assertEqual(search._find_library(), "/new/dnd-library")
 
-    def test_public_filter_is_srd_only_without_changing_personal_sources(self):
+    def test_builder_only_accepts_supported_sources(self):
         with patch.object(build_library, "PUBLIC", True), patch.object(build_library, "LITE", False):
             self.assertTrue(build_library.wanted("dnd-srd-2024"))
-            self.assertFalse(build_library.wanted("survival-manuals"))
-            self.assertFalse(build_library.wanted("wikipedia"))
+            self.assertFalse(build_library.wanted("unsupported"))
         with patch.object(build_library, "PUBLIC", False), patch.object(build_library, "LITE", False):
-            self.assertTrue(build_library.wanted("survival-manuals"))
-            self.assertTrue(build_library.wanted("wikipedia"))
+            self.assertTrue(build_library.wanted("dnd-srd-2024"))
+            self.assertFalse(build_library.wanted("unsupported"))
+
+    def test_build_rejects_existing_unsupported_source_without_deleting_it(self):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE sources (key TEXT)")
+        db.execute("INSERT INTO sources VALUES ('unsupported')")
+        with self.assertRaisesRegex(ValueError, "fresh LIBRARY_OUT"):
+            build_library.build_all(db)
+        self.assertEqual(db.execute("SELECT key FROM sources").fetchone()[0], "unsupported")
 
 
 if __name__ == "__main__":

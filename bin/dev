@@ -152,20 +152,20 @@ def main():
         return
     fresh = "--fresh" in args or "--new-user" in args
     profile = FRESH if fresh else PROFILE
-    env = {"SURVIVAL_LLM_APP_DIR": FRESH} if fresh else {}  # its folders come from its settings (written below)
+    env = {"DND_LLM_APP_DIR": FRESH} if fresh else {}  # its folders come from its settings (written below)
     if "--release" in args:  # built before the running copy quits, so a failed build leaves it open
         subprocess.run([os.path.join(REPO, "packaging", "build.sh"), "mac"], check=True)
         app = RELEASE_APP
         # The real build has no dev settings of its own, so it gets them here.
-        env = {"SURVIVAL_LLM_DEV": f"release build of {label()}", "SURVIVAL_LLM_APP_DIR": profile,
-               "SURVIVAL_LLM_FILES": os.path.join(profile, "files"), **env}
+        env = {"DND_LLM_DEV": f"release build of {label()}", "DND_LLM_APP_DIR": profile,
+               "DND_LLM_FILES": os.path.join(profile, "files"), **env}
     else:
         build("--rebuild" in args)
         app = DEV_APP
     if test:
-        env["SURVIVAL_LLM_TEST"] = test
+        env["DND_LLM_TEST"] = test
     if "--new-user" in args:
-        env["SURVIVAL_LLM_NEW_USER"] = "1"
+        env["DND_LLM_NEW_USER"] = "1"
     if "--own-engine" in args:  # no Ollama answers on this port, so the app starts the engine it carries
         env.update(OLLAMA_HOST="127.0.0.1:11499", OLLAMA_NOPRUNE="1")  # NOPRUNE: a second engine mustn't prune models
     stop()

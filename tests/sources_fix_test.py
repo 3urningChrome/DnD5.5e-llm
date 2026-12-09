@@ -1,5 +1,5 @@
 """Checks for two small fixes from the 0.3.0 Windows test (done Oct 28 2026):
-a made-up title after a real collection's name ("WikEM: ACE inhibitor dose table") must not pass the Sources check,
+a made-up title after a real collection's name must not pass the Sources check,
 and a reply that only answers "remember this" or "forget that" gets no "Sources: none (from its own knowledge)" line.
 No Ollama: a fake model (core._stream) and a fake library.
 
@@ -20,11 +20,12 @@ def check(name, ok, detail=""):
 
 
 # ---- a made-up title after a collection's name ----
-read = [{"title": "Hypertension", "source": "WikEM"}]
-for item, want in [("WikEM: ACE inhibitor dose table", False), ("WikEM - ACE inhibitor dose table", False),
-                   ("WikEM — ACE inhibitor dose table", False), ("ACE inhibitor dose table (WikEM)", False),
-                   ("WikEM", True), ("WikEM: Hypertension", True), ("Hypertension (WikEM)", True),
-                   ("Hypertension: first-line treatment", True), ("Hypertension - what to start with", True)]:
+read = [{"title": "Grappled", "source": "SRD"}]
+for item, want in [("SRD: Dragon Spell Table", False), ("SRD - Dragon Spell Table", False),
+                   ("SRD — Dragon Spell Table", False), ("Dragon Spell Table (SRD)", False),
+                   ("SRD", True), ("SRD: Grappled", True), ("Grappled (SRD)", True),
+                   ("Grappled: condition effects", True), ("Grappled - movement", True),
+                   ("Grappled (Your5e)", False)]:
     check(f"_opened({item!r}) == {want}", core._opened(item, read) == want, core._opened(item, read))
 
 # ---- replies to "remember" and "forget" ----
@@ -43,7 +44,7 @@ class Lib:
     has_personal = False
 
     def labels(self):
-        return ["Ready.gov"]
+        return ["SRD"]
 
     def search(self, query, topic="any", limit=8):
         return []
@@ -60,22 +61,22 @@ def answer(question, reply):
 
 got = answer("Please forget where I live.", "Done. I've forgotten where you live.")
 check("forget: no Sources line", "Sources" not in got, got)
-got = answer("Remember that my son Leo has type 1 diabetes.", "Got it. I'll remember that Leo has type 1 diabetes.")
+got = answer("Remember that I prefer concise answers.", "Got it. I'll remember your preference.")
 check("remember: no Sources line", "Sources" not in got, got)
-got = answer("Remember I'm on blood thinners. Can I take ibuprofen for my back?",
-             "Ibuprofen raises bleeding risk with blood thinners; ask your doctor first and consider acetaminophen.")
+got = answer("Remember I prefer brief answers. How does grappling work?",
+             "The Grappled condition affects movement and attacks.")
 check("remember plus a question: still says it answered from its own knowledge",
       "Sources: none (from its own knowledge)" in got, got)
-got = answer("Remember my son is 4 and weighs 16 kg. how much childrens tylenol can he have",
-             "Got it. For 16 kg, the usual dose is 240 mg every 4 to 6 hours; check the package.")
-check("remember plus a dosing question without a question mark: keeps the line (review, Oct 28)",
+got = answer("Remember I play a fighter. how does grappling work",
+             "Got it. Grappling imposes the Grappled condition.")
+check("remember plus a question without a question mark: keeps the line",
       "Sources: none (from its own knowledge)" in got, got)
-got = answer("Keep in mind I'm pregnant. Tell me which painkillers are safe.",
-             "Noted. Acetaminophen is generally considered the safest choice in pregnancy; avoid ibuprofen.")
+got = answer("Keep in mind I prefer brief answers. Tell me how advantage works.",
+             "Noted. Advantage affects how you roll.")
 check("keep in mind plus 'tell me which': keeps the line", "Sources: none (from its own knowledge)" in got, got)
-got = answer("Remember that I can't eat gluten.", "Got it, I’ll remember that you can't eat gluten.")
+got = answer("Remember that I can't play on Sundays.", "Got it, I’ll remember that you can't play on Sundays.")
 check("remember with a curly apostrophe in the reply: no line", "Sources" not in got, got)
-got = answer("How long is fridge food safe in a blackout?", "About 4 hours if you keep the door closed.")
+got = answer("How does difficult terrain affect movement?", "It costs additional movement.")
 check("a plain question answered from memory keeps the line", "Sources: none (from its own knowledge)" in got, got)
 
 print(f"\n{'FAILED: ' + ', '.join(FAILS) if FAILS else 'all passed'}")
