@@ -18,6 +18,7 @@ alternatives rather than official stat blocks, and have not been independently c
 It also supports historical folklore, fantasy fiction and an ancient historical account for worldbuilding inspiration.
 These are not D&D rules or established campaign facts; their historical perspectives and claims can be
 biased or inaccurate. Published packs contain only the sources listed in their catalog and installed index.
+If no library is installed, choose **Install library** to download an available pack or select an existing library folder.
 
 Use **Your files** to import local PDF, Word, EPUB, HTML, Markdown, CSV, or text references that you are entitled to
 use. Imported material is indexed on this computer and can be searched with any installed library. Answers can show
@@ -72,6 +73,8 @@ Windows package under `dist/`; the build requires Python 3 with pip, curl, tar a
 Ollama model. It includes the application runtime, not licensed D&D rule content. Installed copies check `docs/update.json`
 on this repository once a day and offer verified (size and SHA-256) Windows updates; the release workflow publishes it.
 Use **Updates** to check manually or install an available update; installation restarts the assistant.
+Updates retain your settings and chosen library and Your files locations. If one of these folders is inside a folder
+the updater replaces, move it outside the app and update folders before updating to keep its contents safe.
 
 To publish a release, run **Package and publish release** from Actions on `main`. Each manual run increments
 the patch version in `packaging/VERSION`, runs the tests, builds the Windows package, and publishes it as a GitHub release.

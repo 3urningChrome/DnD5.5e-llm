@@ -134,10 +134,15 @@ async function loadStatus() {
   if (els.dialog.open) renderModels();
   if (libraryDialog.open) renderLibrary();
   renderReaderLibrary();
-  els.libraryBtn.hidden = !state.library && !state.my_files?.ready;
+  renderLibraryControls();
   renderVersion();
   renderUpdates();
   schedulePoll();
+}
+
+function renderLibraryControls() {
+  els.libraryBtn.hidden = !state.library && !state.my_files?.ready;
+  $("library-install-btn").hidden = !!state.library;
 }
 
 function schedulePoll() {
@@ -337,8 +342,9 @@ function renderLibraryMissing(setupShown) {
   const html = s.library_away
     ? `The library isn't where it was: <code>${esc(s.library_dir)}</code>. If it's on a drive, plug the drive in.
        <button class="link" type="button" id="missing-library">Library window</button>`
-    : `No D&amp;D rules library is installed yet. Add permitted references under Your files to check rules answers.
-       <button class="link" type="button" id="missing-library">Library options</button>`;
+    : `No D&amp;D rules library is installed yet.
+       <button class="link" type="button" id="missing-library">Install a library</button>
+       or add permitted references under Your files to check rules answers.`;
   if (note.dataset.sig === html) return;
   note.dataset.sig = html;
   note.innerHTML = html;
@@ -787,6 +793,7 @@ async function moveLibrary() {
 }
 
 $("close-library").onclick = () => libraryDialog.close();
+$("library-install-btn").onclick = () => openLibrary();
 libraryDialog.onclick = (e) => { if (e.target === libraryDialog) libraryDialog.close(); };
 els.status.addEventListener("click", (e) => {
   if (e.target.id === "status-library") openLibrary();
