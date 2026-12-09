@@ -214,7 +214,11 @@ class CampaignServerTests(unittest.TestCase):
             yield {"type": "done", "answer": answer}
 
         def fake_stream(model, messages, tools, think, options):
-            prompts.append(messages[0]["content"])
+            prompt = messages[0]["content"]
+            if core.ORGANIC_MODE in prompt:
+                yield {"message": {"content": "null"}}
+                return
+            prompts.append(prompt)
             yield {"message": {"content": json.dumps({"title": "Wizard", "notes": "Lives in a tower."})}}
 
         with patch.object(server, "model_caps", return_value=set()), \
@@ -242,6 +246,59 @@ class CampaignServerTests(unittest.TestCase):
             self.assertEqual(len(player_notes), 1)
             self.assertEqual(player_notes[0]["visibility"], "player")
 
+    def test_update_campaign_request_saves_without_manual_title_or_proposal(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+
+        def fake_chat(model, lib, messages, **kwargs):
+            yield {"type": "done", "answer": "The wizard lives in a tower."}
+
+        def fake_stream(model, messages, tools, think, options):
+            yield {"message": {"content": '{"title": "The Wizard", "notes": "Lives in a tower."}'}}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat), \
+             patch.object(core, "_stream", side_effect=fake_stream):
+            with self.request("/api/chat", {"model": "model",
+                                            "message": "Update the campaign with this: the wizard lives in a tower.",
+                                            "campaign_id": campaign, "role": "dm"}) as response:
+                stream = response.read().decode()
+
+        self.assertIn("campaign_note_saved", stream)
+        with server.campaign_store() as store:
+            records = store.list_records(campaign, role="dm")
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["title"], "The Wizard")
+        self.assertEqual(records[0]["data"]["notes"], "Lives in a tower.")
+
+    def test_organic_update_saves_silently_when_worthwhile(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+
+        def fake_chat(model, lib, messages, **kwargs):
+            yield {"type": "done", "answer": "Great, the party enters the crypt."}
+
+        def fake_stream(model, messages, tools, think, options):
+            self.assertIn(core.ORGANIC_MODE, messages[0]["content"])
+            text = messages[0]["content"]
+            reply = ('{"title": "Crypt", "notes": "The party entered the crypt."}'
+                     if "We broke into the crypt" in text else "null")
+            yield {"message": {"content": reply}}
+
+        with patch.object(server, "model_caps", return_value=set()), \
+             patch.object(server, "library", return_value=None), \
+             patch.object(server, "chat_events", side_effect=fake_chat), \
+             patch.object(core, "_stream", side_effect=fake_stream):
+            streams = []
+            for message in ("How does grappling work?", "We broke into the crypt last night."):
+                with self.request("/api/chat", {"model": "model", "message": message,
+                                                "campaign_id": campaign, "role": "dm"}) as response:
+                    streams.append(response.read().decode())
+        self.assertNotIn("campaign_note", streams[0])
+        self.assertIn("campaign_note_saved", streams[1])
+        self.assertNotIn("campaign_note_check", streams[1])
+        with server.campaign_store() as store:
+            self.assertEqual([r["title"] for r in store.list_records(campaign, role="dm")], ["Crypt"])
+
     def test_unfinished_turn_after_scope_change_does_not_expose_previous_answer(self):
         campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
         prompts = []
@@ -252,7 +309,9 @@ class CampaignServerTests(unittest.TestCase):
                    "unfinished": question == "Interrupted"}
 
         def fake_stream(model, messages, tools, think, options):
-            prompts.append(messages[0]["content"])
+            prompt = messages[0]["content"]
+            if core.ORGANIC_MODE not in prompt:
+                prompts.append(prompt)
             yield {"message": {"content": "null"}}
 
         with patch.object(server, "model_caps", return_value=set()), \

@@ -2172,26 +2172,32 @@ class Handler(BaseHTTPRequestHandler):
                     self._event({"type": "campaign_note_incomplete"})
                 if event["type"] == "done" and campaign_id and not event.get("unfinished") and not event.get("cut_off"):
                     conv["campaign_previous"] = {"user": question, "assistant": event.get("answer", "")}
-                    if CAMPAIGN_NOTE_REQUEST.search(question):
+                    explicit = bool(CAMPAIGN_NOTE_REQUEST.search(question))
+                    if explicit:
                         self._event({"type": "campaign_note_check"})
-                        try:
-                            for note in campaign_note_check(model, question, event.get("answer", ""), previous, caps):
-                                if conv["run"] != run:
-                                    break
-                                if note["type"] == "campaign_note":
-                                    with campaign_store() as store:
-                                        record = store.create_record(
-                                            campaign_id, "session", note["title"], {"notes": note["notes"]},
-                                            "player" if role == "player" else "dm", role=role)
-                                    self._event({"type": "campaign_note_saved", "title": record["title"]})
-                                elif note["type"] != "tick":
-                                    self._event(note)
-                                elif time.monotonic() - last_tick > 0.5:
+                    try:
+                        with campaign_store() as store:
+                            titles = [r["title"] for r in store.list_records(campaign_id, role=role)]
+                        for note in campaign_note_check(model, question, event.get("answer", ""), previous, caps,
+                                                        explicit=explicit, titles=titles):
+                            if conv["run"] != run:
+                                break
+                            if note["type"] == "campaign_note":
+                                with campaign_store() as store:
+                                    record = store.create_record(
+                                        campaign_id, "session", note["title"], {"notes": note["notes"]},
+                                        "player" if role == "player" else "dm", role=role)
+                                self._event({"type": "campaign_note_saved", "title": record["title"]})
+                            elif note["type"] == "tick":
+                                if time.monotonic() - last_tick > 0.5:
                                     last_tick = time.monotonic()
                                     self.wfile.write(b": tick\n\n")
                                     self.wfile.flush()
-                        except (ValueError, OSError, sqlite3.Error) as exc:
-                            print(f"Couldn't save campaign note: {exc}", file=sys.stderr)
+                            elif explicit:
+                                self._event(note)
+                    except (ValueError, OSError, sqlite3.Error) as exc:
+                        print(f"Couldn't save campaign note: {exc}", file=sys.stderr)
+                        if explicit:
                             self._event({"type": "campaign_note_failed"})
         except (BrokenPipeError, ConnectionResetError):
             pass  # stopped, or the page was closed

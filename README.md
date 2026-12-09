@@ -57,10 +57,13 @@ global Memory and Your files because those have no campaign visibility labels. E
 model context; save relevant facts in records for later questions. If the rules pack is unavailable, use a non-campaign
 chat with permitted imports for source-backed rules lookup.
 
-In a selected campaign, ask the assistant to save a fact to the campaign notes. It adds a new session record and
-confirms the save below its answer; DM-view notes are DM-only and player-view notes are player-visible. You can also
-ask it to save a specific part of its preceding answer. Check and edit saved records in **Campaigns**. This explicit
-campaign-note request is separate from the global Memory setting.
+In a selected campaign, the assistant updates the campaign on its own when an exchange contains durable facts, such as
+events, decisions, characters, places or house rules you state or accept. It skips rules questions, speculation and
+anything already recorded. Organic saves are quiet apart from a "Saved campaign note" line below the answer. You can
+also ask it explicitly to save a fact or update the campaign, or to save part of its preceding answer. Notes are new
+session records with generated titles; DM-view notes are DM-only and player-view notes are player-visible. This costs one
+extra short model call per campaign answer. Check and edit saved records in **Campaigns**. This is separate from the
+global Memory setting.
 
 ## Building
 
