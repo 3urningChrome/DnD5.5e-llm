@@ -63,6 +63,7 @@ function linkify(text) {  // escaped text with its web addresses as links (they 
 }
 function inline(s) {
   return s
+    .replace(/(`[^`]+`)|&lt;br\s*\/?&gt;/gi, (match, code) => code || "<br>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>")

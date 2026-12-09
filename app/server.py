@@ -2110,8 +2110,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(exc)})
             except (OSError, sqlite3.Error) as exc:
                 return self._send(500, {"error": save_failed(exc, "campaign")})
-            # Only the SRD is shared with campaigns; other libraries, files and memory lack visibility labels.
-            lib = search.OfficialRulesLibrary.open(lib.main) if lib and lib.main else None
+            # Personal files and memory have no campaign visibility labels.
+            lib = lib.main if lib else None
         conv = conversations.setdefault(body.get("conversation") or uuid.uuid4().hex, {"model": None, "run": 0})
         caps = model_caps(model)
         scope = (campaign_id, role)

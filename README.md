@@ -13,6 +13,12 @@ The SRD is a limited reference, not the complete rulebooks; even when available,
 coverage. See [SOURCES.md](SOURCES.md) for source and attribution details. Without a relevant indexed source, an answer
 may come from the model's general knowledge and may be incorrect or describe the wrong rules version.
 
+The library build supports unofficial, 2024-style community monsters from your5e.com. These are
+alternatives rather than official stat blocks, and have not been independently checked for rules accuracy.
+It also supports historical folklore and an ancient historical account for worldbuilding inspiration.
+These are not D&D rules or established campaign facts; their historical perspectives and claims can be
+biased or inaccurate. Published packs contain only the sources listed in their catalog and installed index.
+
 Use **Your files** to import local PDF, Word, EPUB, HTML, Markdown, CSV, or text references that you are entitled to
 use. Imported material is indexed on this computer and can be searched with any installed library. Answers can show
 passages and sources the model used; inspect the source yourself, check its edition and publication details, and do
@@ -25,9 +31,8 @@ license and terms for every source you import.
 
 ## Local AI and online queries
 
-The application uses a locally running model. Model and general-library setup may require downloads; those downloads
-do not provide official D&D rules content. The UI also supports importing personal reference files and inspecting
-retrieved passages.
+The application uses a locally running model. Model and library setup may require downloads. The UI also supports
+importing personal reference files and inspecting retrieved passages.
 
 Online search is a separate, optional source and requires a configured provider. Before a query is sent, the server
 emits a `web_approval` request and the UI displays its provider and exact query in an editable prompt. The UI sends
@@ -45,10 +50,10 @@ To turn an AI answer into a draft, select a campaign and view, ask a question, t
 and choose **Propose last AI answer**. Review and approve it before it becomes canon. Conflicting edits prevent approval
 or undo rather than silently overwriting changes. Export a campaign backup and import it as a new campaign.
 
-Campaign chats use visible campaign records and, when installed, the SRD 5.2.1 library. They exclude other library
-sources, global Memory and Your files because those have no campaign visibility labels. Each campaign question starts
-a fresh model context; save relevant facts in records for later questions. If the rules pack is unavailable, use a
-non-campaign chat with permitted imports for source-backed rules lookup.
+Campaign chats use visible campaign records and all installed library sources, including unofficial ones. They exclude
+global Memory and Your files because those have no campaign visibility labels. Each campaign question starts a fresh
+model context; save relevant facts in records for later questions. If the rules pack is unavailable, use a non-campaign
+chat with permitted imports for source-backed rules lookup.
 
 ## Building
 

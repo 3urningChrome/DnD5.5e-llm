@@ -3,9 +3,11 @@
 Usage: .venv/bin/python library/build_library.py [--public | --lite] [--rebuild KEY ...]
 Re-run any time: sources already indexed are skipped, so new downloads just get added.
 --rebuild drops the named sources (e.g. wikem) first so they are converted again.
---public and --lite build only the audited, redistributable D&D 2024 SRD.
+--public and --lite build the redistributable 2024 SRD and approved additional sources.
 Set LIBRARY_OUT=DIR to build somewhere other than library.noindex (e.g. a public pack).
 Run library/fetch_dnd_srd.py first to fetch the official SRD 5.2.1 PDF.
+Run library/community_monsters.py to fetch the optional community monster collection.
+Run library/worldbuilding_sources.py to fetch optional historical worldbuilding references.
 Writes library.noindex/text/<source>/NNNN.md (plain-text Markdown shards of about 16 MB)
 and library.noindex/index.sqlite (SQLite FTS5 over ~1,500-character passages).
 """
@@ -27,6 +29,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from library.passages import split_passages  # noqa: E402
 from library import fetch_dnd_srd  # noqa: E402
+from library import community_monsters  # noqa: E402
+from library import worldbuilding_sources  # noqa: E402
 
 SRC = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "library.noindex"))
 LIB = os.path.abspath(os.environ.get("LIBRARY_OUT", SRC))  # where the text and index go
@@ -38,7 +42,7 @@ WIKIHOW_CSV = os.path.join(RAW_DIR, "wikihowAll.csv")
 ARGS = sys.argv[1:]
 PUBLIC = "--public" in ARGS  # only what we may redistribute (see SOURCES.md)
 LITE = "--lite" in ARGS      # public, minus the big general-reference sources
-PUBLIC_SOURCES = {"dnd-srd-2024"}
+PUBLIC_SOURCES = {"dnd-srd-2024", community_monsters.KEY, *worldbuilding_sources.SOURCES}
 SHARD_BYTES = 16 * 1024 * 1024
 MIN_CHARS = 300
 
@@ -76,6 +80,8 @@ PDF_SOURCES = {
 }
 SOURCE_METADATA = {
     "dnd-srd-2024": ("SRD 5.2.1", "official_rules"),
+    community_monsters.KEY: ("2024-compatible community content", "unofficial"),
+    **{key: (source["edition"], "worldbuilding") for key, source in worldbuilding_sources.SOURCES.items()},
 }
 SE_SITES = {
     "diy": ("Home Improvement Q&A", "repair"),
@@ -100,6 +106,8 @@ CC_BY_SA = "https://creativecommons.org/licenses/by-sa/4.0/"
 CC_BY_NC_SA = "https://creativecommons.org/licenses/by-nc-sa/3.0/"
 US_GOV = "Public domain (U.S. government work)"
 LICENSES = {
+    community_monsters.KEY: community_monsters.LICENSE,
+    **{key: source["license"] for key, source in worldbuilding_sources.SOURCES.items()},
     "wikipedia": f"CC BY-SA 4.0, Wikipedia contributors {CC_BY_SA}",
     "wikimed": f"CC BY-SA 4.0, Wikipedia contributors {CC_BY_SA}",
     "wikem": f"CC BY-SA 4.0, WikEM contributors {CC_BY_SA}",
@@ -614,7 +622,7 @@ def build_source(db, key, label, topic, origin, docs_iter, source_sha256=""):
         return False
     row = db.execute("SELECT done, source_sha256 FROM sources WHERE key=?", (key,)).fetchone()
     if row and row[0]:
-        if key != "dnd-srd-2024" or row[1] == source_sha256:
+        if not source_sha256 or row[1] == source_sha256:
             return False
         drop_source(db, key)
     start = time.time()
@@ -700,6 +708,15 @@ def build_all(db):
             docs = dnd_srd_docs(folder) if key == "dnd-srd-2024" else manual_docs(folder)
             source_sha256 = dnd_srd_manifest(folder)["sha256"] if key == "dnd-srd-2024" else ""
             changed |= build_source(db, key, label, topic, folder, docs, source_sha256=source_sha256)
+    community_path = os.path.join(RAW_DIR, community_monsters.FILENAME)
+    if os.path.isfile(community_path) and wanted(community_monsters.KEY):
+        changed |= build_source(db, community_monsters.KEY, community_monsters.LABEL, "rules", community_path,
+                                community_monsters.documents(community_path), source_sha256=community_monsters.SHA256)
+    for key, source in worldbuilding_sources.SOURCES.items():
+        path = os.path.join(RAW_DIR, key + ".tar.gz")
+        if os.path.isfile(path) and wanted(key):
+            changed |= build_source(db, key, source["label"], "worldbuilding", path,
+                                    worldbuilding_sources.documents(key, path), source_sha256=source["sha256"])
     # WikiMed before Wikipedia so medical articles keep WikiMed as their source.
     order = sorted(ZIM_SOURCES, key=lambda k: (k != "wikipedia_en_medicine_nopic", k == "wikipedia_en_top1m_nopic"))
     for prefix in order:

@@ -95,28 +95,82 @@ class CampaignServerTests(unittest.TestCase):
                     response.read()
         self.assertEqual(decisions, ["edited query", None])
 
-    def test_campaign_chat_uses_only_restricted_rules_library_and_no_memory(self):
+    def test_campaign_chat_uses_all_library_sources_but_not_files_or_memory(self):
         campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
-        main, restricted = object(), object()
+        class MainLibrary:
+            def labels(self):
+                return ["Official SRD", "Unofficial community monsters"]
+
+            def search(self, query):
+                return [{"id": 1, "source": "Official SRD"}, {"id": 2, "source": "Unofficial community monsters"}]
+
+            def read(self, passage_id):
+                return self.search("")[passage_id - 1]
+
+        main = MainLibrary()
         combined = type("Combined", (), {"main": main, "mine": object()})()
         calls = []
 
         def fake_chat(model, lib, messages, **kwargs):
-            calls.append((lib, kwargs["memory"]))
+            calls.append((lib, kwargs["memory"], messages[0]["content"],
+                          [lib.read(hit["id"])["source"] for hit in lib.search("monster")]))
             yield {"type": "done", "answer": "Done"}
 
         with patch.object(server, "model_caps", return_value={"tools"}), \
              patch.object(server, "library", return_value=combined), \
-             patch.object(server.search.OfficialRulesLibrary, "open", return_value=restricted) as open_rules, \
-             patch.object(server, "system_prompt", return_value="Rules prompt"), \
              patch.object(server, "chat_events", side_effect=fake_chat):
             for role in ("dm", "player"):
                 with self.request("/api/chat", {"model": "model", "message": "A rules question",
                                                 "campaign_id": campaign, "role": role}) as response:
                     response.read()
-        self.assertEqual(calls, [(restricted, None), (restricted, None)])
-        self.assertEqual(open_rules.call_count, 2)
-        open_rules.assert_called_with(main)
+        for lib, memory, prompt, sources in calls:
+            self.assertIs(lib, main)
+            self.assertIsNone(memory)
+            self.assertIn("Official SRD", prompt)
+            self.assertIn("Unofficial community monsters", prompt)
+            self.assertNotIn("Your files", prompt)
+            self.assertEqual(sources, ["Official SRD", "Unofficial community monsters"])
+        self.assertEqual(len(calls), 2)
+
+    def test_campaign_chat_without_srd_still_uses_library(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        main = type("CommunityLibrary", (), {"labels": lambda self: ["Community monsters"]})()
+        combined = type("Combined", (), {"main": main, "mine": None})()
+        calls = []
+
+        def fake_chat(model, lib, messages, **kwargs):
+            calls.append((lib, messages[0]["content"]))
+            yield {"type": "done", "answer": "Done"}
+
+        with patch.object(server, "model_caps", return_value={"tools"}), \
+             patch.object(server, "library", return_value=combined), \
+             patch.object(server, "chat_events", side_effect=fake_chat):
+            with self.request("/api/chat", {"model": "model", "message": "A rules question",
+                                            "campaign_id": campaign, "role": "player"}) as response:
+                response.read()
+        self.assertEqual(len(calls), 1)
+        self.assertIs(calls[0][0], main)
+        self.assertIn("Community monsters", calls[0][1])
+
+    def test_campaign_chat_with_only_personal_files_has_no_library(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        combined = type("Combined", (), {"main": None, "mine": object()})()
+        calls = []
+
+        def fake_chat(model, lib, messages, **kwargs):
+            calls.append((lib, kwargs["memory"], messages[0]["content"]))
+            yield {"type": "done", "answer": "Done"}
+
+        with patch.object(server, "model_caps", return_value={"tools"}), \
+             patch.object(server, "library", return_value=combined), \
+             patch.object(server, "chat_events", side_effect=fake_chat):
+            with self.request("/api/chat", {"model": "model", "message": "A rules question",
+                                            "campaign_id": campaign, "role": "player"}) as response:
+                response.read()
+        self.assertEqual(len(calls), 1)
+        self.assertIsNone(calls[0][0])
+        self.assertIsNone(calls[0][1])
+        self.assertNotIn("Your files", calls[0][2])
 
     def test_prompt_refresh_does_not_replace_campaign_context_with_global_prompt(self):
         chats = {

@@ -2,8 +2,8 @@
 
 Usage: python3 packaging/make_packs.py --base-url URL [--part-mb 1900] [--version YYYY-MM-DD] [--notes TEXT] dnd-2024=DIR
   e.g. --base-url https://github.com/owner/repo/releases/download/v1.0.0 dnd-2024=dist/dnd-2024
-DIR must hold only the audited D&D 2024 SRD 5.2.1 source, built with
-LIBRARY_OUT=DIR library/build_library.py --public --only dnd-srd-2024.
+DIR must hold the D&D 2024 SRD and optionally approved community and worldbuilding sources,
+built with LIBRARY_OUT=DIR library/build_library.py --public.
 Writes dist/packs/library-<id>.zip.NNN parts and dist/packs/library-packs.json; publish the parts in that release
 and the JSON at docs/library-packs.json (the app reads it from the project's web page).
 Each zip carries SOURCES.md, since several sources' licenses ask for the license to travel with every copy.
@@ -22,6 +22,15 @@ import sys
 import zipfile
 
 LABELS = {"dnd-2024": "D&D 2024 SRD: System Reference Document 5.2.1 (CC BY 4.0)"}
+COMMUNITY_SHA256 = "ba0defe443b93f4d02bf26ffbc2ff7da0bb9f1ce82bfc4d4784190b0d00bc984"
+WORLDBUILDING = {
+    "indian-fairy-tales": ("historical folklore",
+                           "bb7479704d56ac4b7ea36088ff9ed94e87302f0b63e246ba550c263c45e70e9a",
+                           "Joseph Jacobs"),
+    "herodotus-histories": ("ancient historical account",
+                            "3123580f39ba4bcb62d4ca34e8c743c4978cff68285a32a3ee176993019edca2",
+                            "Herodotus"),
+}
 
 args = sys.argv[1:]
 base_url = args[args.index("--base-url") + 1].rstrip("/")
@@ -62,14 +71,27 @@ for pack_id, folder in packs:
     except sqlite3.OperationalError as exc:
         sys.exit(f"{folder} is not a verified D&D SRD library (missing source metadata): {exc}")
     db.close()
-    if (len(rows) != 1 or rows[0][0] != "dnd-srd-2024" or rows[0][1] != 1
-            or rows[0][2] != "SRD 5.2.1" or rows[0][3] != "official_rules"
-            or not isinstance(rows[0][5], int) or rows[0][5] < 1 or passages < 1
-            or "Wizards of the Coast LLC" not in (rows[0][4] or "")
-            or "creativecommons.org/licenses/by/4.0/" not in (rows[0][4] or "")
-            or not re.fullmatch(r"[a-f0-9]{64}", rows[0][6] or "")):
-        sys.exit(f"{folder} must contain only the completed, attributed SRD 5.2.1 source")
-    articles, sources = rows[0][5], 1
+    by_key = {row[0]: row for row in rows}
+    srd = by_key.get("dnd-srd-2024")
+    community = by_key.get("your5e-monsters")
+    if (len(by_key) != len(rows) or set(by_key) - {"dnd-srd-2024", "your5e-monsters", *WORLDBUILDING}
+            or not srd or srd[1] != 1 or srd[2] != "SRD 5.2.1" or srd[3] != "official_rules"
+            or not isinstance(srd[5], int) or srd[5] < 1 or passages < 1
+            or "Wizards of the Coast LLC" not in (srd[4] or "")
+            or "creativecommons.org/licenses/by/4.0/" not in (srd[4] or "")
+            or not re.fullmatch(r"[a-f0-9]{64}", srd[6] or "")
+            or (community and (community[1] != 1 or community[2] != "2024-compatible community content"
+                or community[3] != "unofficial" or not isinstance(community[5], int) or community[5] < 1
+                or community[6] != COMMUNITY_SHA256 or "your5e.com" not in (community[4] or "")
+                or "creativecommons.org/licenses/by/4.0/" not in (community[4] or "")))
+            or any(row[1] != 1 or row[2] != edition or row[3] != "worldbuilding"
+                   or not isinstance(row[5], int) or row[5] < 1 or row[6] != digest
+                   or author not in (row[4] or "") or "Standard Ebooks" not in (row[4] or "")
+                   or "creativecommons.org/publicdomain/zero/1.0/" not in (row[4] or "")
+                   for key, (edition, digest, author) in WORLDBUILDING.items()
+                   if (row := by_key.get(key)))):
+        sys.exit(f"{folder} must contain only the completed, attributed SRD 5.2.1 and approved additional sources")
+    articles, sources = sum(row[5] for row in rows), len(rows)
     os.makedirs(out_dir, exist_ok=True)
     zip_path = os.path.join(out_dir, f"library-{pack_id}.zip")
     print(f"zipping {pack_id}: {articles:,} articles from {sources} sources", flush=True)
@@ -93,7 +115,10 @@ for pack_id, folder in packs:
     install_bytes = peak_while_installing(zip_path, [p["bytes"] for p in parts])
     os.remove(zip_path)
     gb = sum(p["bytes"] for p in parts) / 1e9
-    label = LABELS.get(pack_id, pack_id)
+    extras = (["community content"] if community else []) + (
+        ["worldbuilding references"] if set(by_key) & WORLDBUILDING.keys() else [])
+    label = ("D&D 2024 reference library: SRD 5.2.1 and " + " and ".join(extras)
+             if extras else LABELS[pack_id])
     size = f"{gb * 1000:.1f} MB" if gb < 0.1 else f"{gb:.1f} GB"
     manifest["packs"].append({"id": pack_id, "label": f"{label} ({size}, {articles:,} articles)",
                               "gb": gb, "articles": articles, "version": version,
