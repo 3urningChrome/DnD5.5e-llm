@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -18,6 +18,41 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'main' || github.ref }}
+          fetch-depth: 0
+
+      - name: Prepare manual release version
+        if: github.event_name == 'workflow_dispatch'
+        id: version
+        shell: bash
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "Manual releases must be run from main."
+            exit 1
+          fi
+          version="$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          path = Path("packaging/VERSION")
+          current = path.read_text().strip()
+          match = re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", current)
+          if not match:
+              raise SystemExit(f"Invalid package version: {current!r}")
+          major, minor, patch = (int(part) for part in match.groups())
+          version = f"{major}.{minor}.{patch + 1}"
+          path.write_text(version + "\n")
+          print(version)
+          PY
+          )"
+          if git show-ref --verify --quiet "refs/tags/v${version}"; then
+            echo "Tag v${version} already exists; update packaging/VERSION before retrying."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Verify tag matches packaged version
         if: github.event_name == 'push'
@@ -43,12 +78,26 @@ jobs:
             dist/DnD-Rules-Assistant-windows.zip
           if-no-files-found: error
 
+      - name: Commit and tag manual release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packaging/VERSION
+          git commit -m "Bump version to ${VERSION}" \
+            -m "Co-authored-by: copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"
+          git tag "v${VERSION}"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v${VERSION}"
+
       - name: Publish Windows 10/11 release
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', steps.version.outputs.version) || github.ref_name }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
+          gh release create "${TAG}" \
             dist/DnD-Rules-Assistant-windows.zip \
-            --title "DnD Rules Assistant for Windows 10/11 ${GITHUB_REF_NAME#v}" \
+            --verify-tag \
+            --title "DnD Rules Assistant for Windows 10/11 ${TAG#v}" \
             --notes "Portable 64-bit package for Windows 10 and Windows 11."

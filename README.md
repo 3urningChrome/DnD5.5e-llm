@@ -56,6 +56,11 @@ On macOS with Xcode command-line tools, `packaging/build.sh` builds the platform
 includes the application runtime, not licensed D&D rule content. Package names and app identity use DnD Rules
 Assistant branding. Automatic package updates are not available; distribute builds manually.
 
+To publish a Windows release, run **Package and publish release** from Actions on `main`. Each manual run increments
+the patch version in `packaging/VERSION`, builds both packages, and publishes the Windows package as a GitHub release.
+The Mac and Windows packages are also available as a workflow artifact. If publishing fails after the version and tag
+are pushed, download the Windows package from that artifact and create a release for the existing tag manually.
+
 ## License
 
 Application code: MIT ([LICENSE](LICENSE)). Third-party data and libraries retain their own licenses. Consult each
