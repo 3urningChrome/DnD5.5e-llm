@@ -169,6 +169,14 @@ function renderStatus() {
     setStatus("on", `Local AI and reference library ready · <button class="link" type="button" id="status-library"
       title="Switch libraries or move the library">${s.library.articles.toLocaleString()} articles</button>${mine}`);
   }
+  const libraryUpdate = s.update?.library;
+  const updateButton = $("library-update-btn");
+  updateButton.hidden = !libraryUpdate;
+  if (libraryUpdate) {
+    updateButton.textContent = `Library update available (${sizeText(libraryUpdate.gb)})`;
+    updateButton.title = `${libraryUpdate.label} · version ${libraryUpdate.version}`;
+    updateButton.disabled = activeJobs().some((job) => job.key.startsWith("library:") || job.key === "library-move");
+  }
 }
 
 function showModel() {
@@ -303,9 +311,20 @@ async function startModelDownload(c) {
 }
 
 async function startLibraryDownload(pack) {
-  try { await api("/api/library", { method: "POST", body: JSON.stringify({ pack }) }); } catch { /* shown via status */ }
+  try {
+    const resp = await api("/api/library", { method: "POST", body: JSON.stringify({ pack }) });
+    if (!resp.ok) announce((await resp.json().catch(() => ({}))).error || "Couldn't start the library download.");
+  } catch (err) {
+    if (!(err instanceof StaleTab)) announce("Couldn't start the library download.");
+  }
   loadStatus();
 }
+$("library-update-btn").onclick = () => {
+  const update = state?.update?.library;
+  if (!update) return;
+  openLibrary();
+  startLibraryDownload(update.id);
+};
 
 // Someone with an AI but no library: the app works, from the AI's memory; say why, and how to get the library.
 function renderLibraryMissing(setupShown) {
@@ -660,6 +679,7 @@ function openLibrary(keepNote = false) {
 
 function renderLibrary() {
   const s = state, lib = s.library, move = jobFor("library-move");
+  const update = s.update?.library;
   const otherBusy = activeJobs().some((j) => j.key.startsWith("library:") || j.key === "library-move");
   let html = lib
     ? `<h3>${lib.pack ? `${esc(packName(lib.pack))} is installed` : "Your library"}</h3>
@@ -675,7 +695,20 @@ function renderLibrary() {
       <button class="ghost" type="button" id="lib-move"${otherBusy ? " disabled" : ""}>${lib ? "Move it…" : "Keep it somewhere else…"}</button></p>
       <p class="meta">${lib ? "Move it to another folder or an external drive. If that folder already holds a library, the assistant uses that one instead." : "Pick where the library goes before you download it, an external drive for instance."}</p>`;
   }
-  const others = (s.packs || []).filter((p) => p.id !== lib?.pack);
+  if (update) {
+    const job = jobFor(`library:${update.id}`);
+    html += `<h3>Library update available</h3>
+      <p>${esc(update.label)}. Published ${esc(update.version)}. Your current library stays available until the update is ready.</p>`;
+    if (busyJob(job)) {
+      html += progressHTML(job, "Updating the library…", "Library update");
+    } else {
+      html += `${job?.status === "error" ? `<p class="error">${esc(job.error)}</p>` : ""}
+        <p class="meta">${sizeText(update.gb)} download.</p>
+        <button class="primary" type="button" data-library-update="${esc(update.id)}"${otherBusy ? " disabled" : ""}>
+          Download library update</button>`;
+    }
+  }
+  const others = (s.packs || []).filter((p) => p.id !== lib?.pack && p.id !== update?.id);
   for (const p of others) {
     const job = jobFor(`library:${p.id}`), fits = p.disk_gb + 5 <= s.disk_free_gb;
     html += `<h3>${lib ? "Switch to" : "Download"} ${esc(p.name)}</h3>
@@ -707,6 +740,9 @@ function renderLibrary() {
       if (!state.library || isArmed(key)) { armedKey = ""; startLibraryDownload(b.dataset.pack); }
       else arm(key, () => { librarySig = ""; renderLibrary(); });
     };
+  }
+  for (const b of $("library-body").querySelectorAll("button[data-library-update]")) {
+    b.onclick = () => startLibraryDownload(b.dataset.libraryUpdate);
   }
   if (focusedId && $(focusedId)) $(focusedId).focus();
 }

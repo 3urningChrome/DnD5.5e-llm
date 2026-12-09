@@ -62,6 +62,12 @@ with patch.object(server, "manifest", catalog), \
     check("empty catalog is unavailable", server.library_packs() == [] and catalog["error"] == "unavailable")
     catalog["failed_at"] = 0
     check("empty catalog can be refreshed", server.library_packs() == [pack] and catalog["error"] is None)
+with patch.object(server, "manifest", {"packs": [pack]}), \
+     patch.object(server, "installed_pack", return_value={"id": "dnd-2024", "version": "2026-12-07"}):
+    check("newer installed library is offered", server.newer_library()["version"] == pack["version"])
+with patch.object(server, "manifest", {"packs": [pack]}), \
+     patch.object(server, "installed_pack", return_value={"id": "dnd-2024", "version": pack["version"]}):
+    check("current library is not offered as an update", server.newer_library() is None)
 with patch.object(server, "manifest", catalog), \
      patch.object(server, "updates", {"data": None, "checked": 0.0, "error": None}), \
      patch.object(server, "UPDATES_URL", "https://example.test/update.json"), \
