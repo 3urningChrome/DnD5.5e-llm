@@ -112,6 +112,39 @@ class CampaignStorageTest(unittest.TestCase):
         self.assertEqual(self.store.get_record(self.campaign, record["id"], role="dm")["title"], "Human")
         self.assertEqual(self.store.get_proposal(self.campaign, p["id"], role="dm")["status"], "pending")
 
+    def test_tidy_is_atomic_and_undoable(self):
+        a = self.make_record("A")
+        b = self.make_record("B")
+        c = self.make_record("C")
+        d = self.make_record("D")
+        groups = [{"sources": [a, b], "title": "AB", "notes": "Combined AB"},
+                  {"sources": [c, d], "title": "CD", "notes": "Combined CD"}]
+        self.store.update_record(self.campaign, d["id"], "entity", "Changed", {"notes": "new"}, "player", role="dm")
+        with self.assertRaises(ConflictError):
+            self.store.apply_tidy(self.campaign, groups, role="dm")
+        self.assertEqual(self.store.get_record(self.campaign, a["id"], role="dm"), a)
+        self.assertEqual(self.store.get_record(self.campaign, b["id"], role="dm"), b)
+        self.assertEqual(self.store.list_proposals(self.campaign, role="dm"), [])
+        groups[1]["sources"][1] = self.store.get_record(self.campaign, d["id"], role="dm")
+        self.store.apply_tidy(self.campaign, groups, role="dm")
+        self.assertEqual(len(self.store.list_records(self.campaign, role="dm")), 2)
+        proposals = self.store.list_proposals(self.campaign, role="dm")
+        self.assertEqual(len(proposals), 4)
+        for proposal in proposals:
+            self.store.undo_proposal(self.campaign, proposal["id"], role="dm")
+        self.assertEqual(len(self.store.list_records(self.campaign, role="dm")), 4)
+        self.assertEqual(self.store.get_record(self.campaign, b["id"], role="dm")["title"], "B")
+
+    def test_tidy_rejects_mixed_visibility_and_player_ineligible_records(self):
+        public = self.make_record("Public")
+        secret = self.make_record("Secret", "dm")
+        group = [{"sources": [public, secret], "title": "Combined", "notes": "text"}]
+        with self.assertRaises(ValueError):
+            self.store.apply_tidy(self.campaign, group, role="dm")
+        with self.assertRaises(ConflictError):
+            self.store.apply_tidy(self.campaign, group, role="player", actor="local-player")
+        self.assertEqual(len(self.store.list_records(self.campaign, role="dm")), 2)
+
     def test_backup_restore_and_player_export(self):
         public = self.make_record()
         self.make_record("Secret Dragon", "dm")

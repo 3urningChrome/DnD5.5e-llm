@@ -40,9 +40,9 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from core import (HOST, CAMPAIGN_NOTE_REQUEST, campaign_note_check, capabilities, chat_events, installed_models,
+from core import (HOST, CAMPAIGN_NOTE_REQUEST, campaign_note_check, campaign_tidy, capabilities, chat_events, installed_models,
                   system_prompt, trim)  # noqa: E402
-from campaign import CampaignStore, ConflictError  # noqa: E402
+from campaign import CampaignStore, ConflictError, tidy_eligible  # noqa: E402
 from library import myfiles, search  # noqa: E402
 from memory import MAX_CHARS as MEMORY_MAX, Memory, parse as parse_notes, prompt_section, size as notes_size  # noqa: E402
 from library.search import DB_PATH, LIB, TOPICS, Library  # noqa: E402
@@ -277,6 +277,42 @@ def campaign_context(campaign_id, role, question):
             "never claim anything was saved before the app confirms it. "
             "Records may be incomplete; say so when a fact is missing.\n"
             + json.dumps({"campaign": campaign["name"], "view": role, "records": selected}, ensure_ascii=False))
+
+
+def campaign_tidy_preview(campaign_id, role, model):
+    if not isinstance(model, str) or not re.fullmatch(r"[\w.:/-]{1,120}", model):
+        raise ValueError("Select a valid model first.")
+    with campaign_store() as store:
+        records = store.list_records(campaign_id, role=role)
+    buckets, skipped = {}, 0
+    for record in records:
+        if not tidy_eligible(record) or (role == "player" and record["kind"] != "session"):
+            skipped += 1
+            continue
+        if len(json.dumps(record, ensure_ascii=True)) > 12000:
+            skipped += 1
+            continue
+        key = (record["kind"], record["visibility"], record["data"].get("origin"))
+        buckets.setdefault(key, []).append(record)
+    suggestions = []
+    try:
+        caps = model_caps(model)
+        for records in buckets.values():
+            records.sort(key=lambda r: (r["title"].casefold(), r["id"]))
+            batch, size = [], 0
+            for record in records:
+                length = len(json.dumps(record, ensure_ascii=True))
+                if batch and size + length > 12000:
+                    if len(batch) > 1:
+                        suggestions.extend(campaign_tidy(model, batch, caps))
+                    batch, size = [], 0
+                batch.append(record)
+                size += length
+            if len(batch) > 1:
+                suggestions.extend(campaign_tidy(model, batch, caps))
+    except OSError as exc:
+        raise ValueError(f"Could not prepare tidy suggestions using the model: {exc}") from exc
+    return {"suggestions": suggestions, "skipped": skipped}
 
 
 def sync_my_files():
@@ -2055,6 +2091,10 @@ class Handler(BaseHTTPRequestHandler):
                                                    role=role, actor=actor)
                 elif path == "/api/campaign/proposal/undo":
                     result = store.undo_proposal(campaign_id, body.get("proposal_id"), role=role, actor=actor)
+                elif path == "/api/campaign/tidy/preview":
+                    result = campaign_tidy_preview(campaign_id, role, body.get("model"))
+                elif path == "/api/campaign/tidy/apply":
+                    result = store.apply_tidy(campaign_id, body.get("groups"), role=role, actor=actor)
                 elif path == "/api/campaign/import":
                     result = store.import_campaign(body.get("backup"), role=role, name=body.get("name"))
                 else:

@@ -44,6 +44,69 @@ class CampaignServerTests(unittest.TestCase):
         with self.request(path, body) as response:
             return json.load(response)
 
+    def test_tidy_preview_and_apply_keeps_views_separate(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        records = []
+        for title, visibility in (("Public one", "player"), ("Public two", "player"),
+                                  ("Secret one", "dm"), ("Secret two", "dm")):
+            records.append(self.post("/api/campaign/record", {
+                "campaign_id": campaign, "role": "dm", "kind": "session", "title": title,
+                "data": {"notes": title}, "visibility": visibility,
+            }))
+        prompts = []
+        def fake_stream(model, messages, tools, think, options):
+            prompt = messages[0]["content"]
+            prompts.append(prompt)
+            sources = json.loads(prompt.split("\nRecords: ", 1)[1])
+            yield {"message": {"content": json.dumps([{"ids": [s["id"] for s in sources],
+                                                       "title": "Combined", "notes": "Merged facts"}])}}
+        with patch.object(server, "model_caps", return_value=set()), patch.object(core, "_stream", side_effect=fake_stream):
+            result = self.post("/api/campaign/tidy/preview", {"campaign_id": campaign, "role": "player",
+                                                              "model": "model"})
+        self.assertEqual(len(result["suggestions"]), 1)
+        self.assertNotIn("Secret", prompts[0])
+        with self.request("/api/campaign/records?" + urllib.parse.urlencode(
+                {"campaign_id": campaign, "role": "dm"})) as response:
+            self.assertEqual(len(json.load(response)), 4)
+        self.post("/api/campaign/tidy/apply", {"campaign_id": campaign, "role": "player",
+                                               "groups": result["suggestions"]})
+        with self.request("/api/campaign/records?" + urllib.parse.urlencode(
+                {"campaign_id": campaign, "role": "dm"})) as response:
+            after = json.load(response)
+        self.assertEqual(len(after), 3)
+        self.assertEqual(sum(r["visibility"] == "dm" for r in after), 2)
+
+    def test_tidy_rejects_invalid_model_output(self):
+        record = {"id": "a", "revision": 1, "kind": "session", "visibility": "player",
+                  "title": "A", "data": {"notes": "a"}}
+        other = {**record, "id": "b"}
+        invalid = [{"ids": ["1", "missing"], "title": "A", "notes": "x"}]
+        with patch.object(core, "_stream", return_value=iter([{"message": {"content": json.dumps(invalid)}}])):
+            with self.assertRaises(ValueError):
+                core.campaign_tidy("model", [record, other], set())
+
+    def test_tidy_batches_do_not_mix_visibility_type_or_origin(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+        with server.campaign_store() as store:
+            for visibility, kind, origin in (("dm", "session", None), ("player", "session", None),
+                                             ("dm", "entity", None), ("dm", "session", "AI answer")):
+                for index in range(2):
+                    data = {"notes": f"Note {index}"}
+                    if origin:
+                        data["origin"] = origin
+                    store.create_record(campaign, kind, f"Note {index}", data, visibility, role="dm")
+            store.create_record(campaign, "session", "Structured", {"events": ["event"]}, "dm", role="dm")
+        batches = []
+        def fake_tidy(model, records, caps):
+            batches.append(records)
+            return []
+        with patch.object(server, "model_caps", return_value=set()), patch.object(server, "campaign_tidy", fake_tidy):
+            result = server.campaign_tidy_preview(campaign, "dm", "model")
+        self.assertEqual(result["skipped"], 1)
+        self.assertEqual(len(batches), 4)
+        for batch in batches:
+            self.assertEqual(len({(r["kind"], r["visibility"], r["data"].get("origin")) for r in batch}), 1)
+
     def test_scoped_context_and_role_switch_clear_history(self):
         campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
         second = self.post("/api/campaign/create", {"name": "Second", "role": "dm"})["id"]

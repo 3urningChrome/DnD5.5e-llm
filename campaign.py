@@ -55,6 +55,12 @@ def _player_session(content):
     return content["kind"] == "session" and content["visibility"] == "player"
 
 
+def tidy_eligible(record):
+    data = record["data"]
+    return (set(data) <= {"notes", "origin"} and isinstance(data.get("notes"), str)
+            and bool(data["notes"].strip()) and ("origin" not in data or isinstance(data["origin"], str)))
+
+
 def _record(kind, title, data, visibility):
     if kind not in ("entity", "session", "house_rule"):
         raise ValueError("invalid record kind")
@@ -239,6 +245,62 @@ class CampaignStore:
             self.db.execute("UPDATE records SET revision=revision+1, deleted=1 WHERE campaign_id=? AND id=?",
                             (campaign_id, record_id))
         self._transaction(action)
+
+    def apply_tidy(self, campaign_id, groups, *, role, actor=None):
+        """Apply reviewed merges atomically, recording each change for undo."""
+        _actor(role, actor)
+        if not isinstance(groups, list) or not groups:
+            raise ValueError("Select at least one tidy suggestion.")
+
+        def action():
+            self._campaign(campaign_id)
+            changes, seen = [], set()
+            for group in groups:
+                if not isinstance(group, dict) or not isinstance(group.get("sources"), list) or len(group["sources"]) < 2:
+                    raise ValueError("Invalid tidy suggestion.")
+                rows = []
+                for source in group["sources"]:
+                    if not isinstance(source, dict) or not isinstance(source.get("id"), str) or type(source.get("revision")) is not int:
+                        raise ValueError("Invalid tidy source.")
+                    if source["id"] in seen:
+                        raise ValueError("A record may only be used once.")
+                    seen.add(source["id"])
+                    try:
+                        row = self._writable_row(campaign_id, source["id"], role)
+                    except LookupError as exc:
+                        raise ConflictError("A source record is no longer available.") from exc
+                    if row["revision"] != source["revision"]:
+                        raise ConflictError("A source record changed since the tidy preview.")
+                    record = self._public_record(row)
+                    if not tidy_eligible(record):
+                        raise ValueError("A source record cannot be tidied.")
+                    rows.append((row, record))
+                first = rows[0][1]
+                if any((r["kind"], r["visibility"], r["data"].get("origin")) !=
+                       (first["kind"], first["visibility"], first["data"].get("origin")) for _, r in rows):
+                    raise ValueError("Tidy sources must have matching type, visibility and origin.")
+                title, notes = group.get("title"), group.get("notes")
+                if not isinstance(title, str) or not title.strip() or len(title) > 200 or not isinstance(
+                        notes, str) or not notes.strip() or len(notes) > 10000:
+                    raise ValueError("Invalid consolidated title or notes.")
+                data = {**first["data"], "notes": notes.strip()}
+                after = _record(first["kind"], title.strip(), data, first["visibility"])
+                changes.append((rows, after))
+            for rows, after in changes:
+                for index, (row, _) in enumerate(rows):
+                    operation = "update" if index == 0 else "delete"
+                    content = _dump(after) if index == 0 else row["content"]
+                    revision = row["revision"] + 1
+                    self.db.execute("UPDATE records SET revision=?, deleted=?, content=? WHERE campaign_id=? AND id=?",
+                                    (revision, int(index != 0), content, campaign_id, row["id"]))
+                    self.db.execute("""INSERT INTO proposals
+                        (campaign_id, id, record_id, operation, base_revision, before_content, after_content,
+                         status, applied_revision, owner_role, owner_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'approved', ?, ?, ?)""",
+                                    (campaign_id, _id(), row["id"], operation, row["revision"], row["content"],
+                                     _dump(after) if index == 0 else None, revision, role, actor))
+            return {"merged": len(changes)}
+        return self._transaction(action)
 
     def propose_change(self, campaign_id, operation, *, role, actor=None, record_id=None,
                        kind=None, title=None, data=None, visibility=None):

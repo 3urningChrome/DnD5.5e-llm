@@ -67,6 +67,14 @@ extra model call per campaign answer, with one retry if its response is incomple
 fails, add the note manually in **Campaigns**. Check and edit saved records there. This is separate from the global
 Memory setting.
 
+In **Campaigns**, choose **Suggest tidy notes** to have the selected model propose merges of related records.
+Review the original and consolidated text, select the suggestions you want, and apply them. Review AI output for lost
+or incorrect details; nothing changes until you apply it. Merges keep type, visibility and origin separate. Players
+can tidy only player-visible session records. Records with additional structured data or oversized notes are skipped,
+and large collections are processed in batches, so related notes in different batches may not be merged. Applied
+updates and deletions appear under **Proposed changes** and can be undone individually unless subsequently edited.
+Export a DM backup before tidying if you want a complete restore point.
+
 ## Building
 
 The supported release target is Windows 10/11 (64-bit). On Linux, run `bash packaging/build-windows.sh` to build the

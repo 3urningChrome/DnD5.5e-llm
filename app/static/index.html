@@ -126,6 +126,12 @@
     <h3>World and journal records</h3>
     <label>Search records <input id="campaign-search" type="search"></label>
     <ul id="campaign-records" class="campaign-list"></ul>
+    <h3>Tidy notes</h3>
+    <p class="meta">Ask the AI to suggest merges, then select the suggestions to apply. Review the originals and
+      consolidated notes carefully; the AI can make mistakes. Types and visibility are kept separate.</p>
+    <button id="campaign-tidy" class="ghost" type="button">Suggest tidy notes</button>
+    <ul id="campaign-tidy-suggestions" class="campaign-list"></ul>
+    <button id="campaign-tidy-apply" class="ghost" type="button" hidden>Apply selected suggestions</button>
     <form id="campaign-record-form">
       <h4 id="campaign-form-title">New record</h4>
       <div class="campaign-row">

@@ -3,6 +3,7 @@ let campaignScope = { campaign_id: null, role: "dm" };
 let lastCampaignAnswer = null;
 let editingRecord = null;
 let campaignLoad = 0;
+let tidySuggestions = [];
 
 async function campaignRequest(path, body) {
   const response = await api(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
@@ -48,6 +49,7 @@ function setCampaignScope(id, role) {
     campaignLoad += 1;
     $("campaign-records").replaceChildren();
     $("campaign-proposals").replaceChildren();
+    clearTidy();
     campaignStatus("");
     campaignScope = { campaign_id: id || null, role };
     remember("campaign", id || "");
@@ -63,6 +65,41 @@ function setCampaignScope(id, role) {
   $("campaign-import").disabled = role !== "dm";
   for (const option of $("campaign-kind").options) option.disabled = role === "player" && option.value !== "session";
   $("campaign-visibility").disabled = role === "player";
+}
+
+function clearTidy() {
+  tidySuggestions = [];
+  $("campaign-tidy-suggestions").replaceChildren();
+  $("campaign-tidy-apply").hidden = true;
+}
+
+function showTidy(suggestions) {
+  tidySuggestions = suggestions;
+  const items = suggestions.map((suggestion, index) => {
+    const item = document.createElement("li");
+    const label = document.createElement("label");
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.value = index;
+    label.append(check, document.createTextNode(` Merge into: ${suggestion.title} · ${suggestion.sources[0].kind.replace("_", " ")} · ${suggestion.sources[0].visibility}`));
+    const proposed = document.createElement("pre");
+    proposed.textContent = suggestion.notes;
+    const originals = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = `Original records (${suggestion.sources.length})`;
+    originals.append(summary);
+    for (const source of suggestion.sources) {
+      const title = document.createElement("strong");
+      title.textContent = source.title;
+      const notes = document.createElement("pre");
+      notes.textContent = source.data.notes;
+      originals.append(title, notes);
+    }
+    item.append(label, proposed, originals);
+    return item;
+  });
+  $("campaign-tidy-suggestions").replaceChildren(...items);
+  $("campaign-tidy-apply").hidden = !items.length;
 }
 
 function recordSummary(record) {
@@ -170,6 +207,37 @@ $("campaign-create").onclick = () => campaignAction(async () => {
   campaignStatus("Campaign created.");
 });
 $("campaign-search").oninput = () => campaignAction(refreshCampaignDetails);
+$("campaign-tidy").onclick = () => campaignAction(async () => {
+  if (!currentModel) throw new Error("Select a model first.");
+  const scope = { ...campaignScope };
+  clearTidy();
+  $("campaign-tidy").disabled = true;
+  campaignStatus("Preparing tidy suggestions. This may take a while…");
+  try {
+    const result = await campaignRequest("/api/campaign/tidy/preview", { ...scope, model: currentModel });
+    if (scope.campaign_id !== campaignScope.campaign_id || scope.role !== campaignScope.role) return;
+    showTidy(result.suggestions);
+    campaignStatus(`${result.suggestions.length} suggested merges. ${result.skipped} records skipped because they are not editable notes or are too large.`);
+  } finally {
+    $("campaign-tidy").disabled = false;
+  }
+});
+$("campaign-tidy-apply").onclick = () => campaignAction(async () => {
+  const scope = { ...campaignScope };
+  const selected = [...$("campaign-tidy-suggestions").querySelectorAll('input[type="checkbox"]:checked')]
+    .map((input) => tidySuggestions[Number(input.value)]);
+  if (!selected.length) throw new Error("Select at least one suggestion.");
+  $("campaign-tidy-apply").disabled = true;
+  try {
+    await campaignRequest("/api/campaign/tidy/apply", { ...scope, groups: selected });
+    if (scope.campaign_id !== campaignScope.campaign_id || scope.role !== campaignScope.role) return;
+    clearTidy();
+    await refreshCampaignDetails();
+    campaignStatus("Selected merges applied. Individual changes can be undone under Proposed changes.");
+  } finally {
+    $("campaign-tidy-apply").disabled = false;
+  }
+});
 $("campaign-record-reset").onclick = resetCampaignForm;
 $("campaign-record-form").onsubmit = (event) => {
   event.preventDefault();
