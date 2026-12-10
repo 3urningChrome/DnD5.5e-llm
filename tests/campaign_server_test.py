@@ -81,9 +81,32 @@ class CampaignServerTests(unittest.TestCase):
                   "title": "A", "data": {"notes": "a"}}
         other = {**record, "id": "b"}
         invalid = [{"ids": ["1", "missing"], "title": "A", "notes": "x"}]
-        with patch.object(core, "_stream", return_value=iter([{"message": {"content": json.dumps(invalid)}}])):
+        response = {"message": {"content": json.dumps(invalid)}}
+        with patch.object(core, "_stream", side_effect=[iter([response]), iter([response])]):
             with self.assertRaises(ValueError):
                 core.campaign_tidy("model", [record, other], set())
+
+    def test_tidy_retries_invalid_model_output(self):
+        record = {"id": "a", "revision": 1, "kind": "session", "visibility": "player",
+                  "title": "A", "data": {"notes": "a"}}
+        other = {**record, "id": "b"}
+        replies = [
+            [{"ids": [1, 2], "title": "Combined", "notes": "Merged facts"}],
+            [{"ids": ["1", "2"], "title": "Combined", "notes": "Merged facts"}],
+        ]
+        prompts = []
+
+        def fake_stream(model, messages, tools, think, options):
+            prompts.append(messages[0]["content"])
+            yield {"message": {"content": json.dumps(replies[len(prompts) - 1])}}
+
+        with patch.object(core, "_stream", side_effect=fake_stream):
+            suggestions = core.campaign_tidy("model", [record, other], set())
+
+        self.assertEqual(len(suggestions), 1)
+        self.assertEqual([source["id"] for source in suggestions[0]["sources"]], ["a", "b"])
+        self.assertEqual(len(prompts), 2)
+        self.assertIn("previous response was incomplete or invalid", prompts[1])
 
     def test_tidy_batches_do_not_mix_visibility_type_or_origin(self):
         campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
