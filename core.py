@@ -371,15 +371,28 @@ def campaign_note_check(model, question, answer, previous, caps, explicit=True, 
         mode=EXPLICIT_MODE if explicit else ORGANIC_MODE, titles=json.dumps(list(titles)[:50], ensure_ascii=False),
         previous=json.dumps(previous, ensure_ascii=False), question=json.dumps(question, ensure_ascii=False),
         answer=json.dumps(answer, ensure_ascii=False))
-    reply = []
-    for chunk in _stream(model, [{"role": "user", "content": prompt}], None, think_setting(model, caps),
-                         {"num_ctx": 32768, "num_predict": 600, "temperature": 0.3}):
-        reply.append(chunk.get("message", {}).get("content") or "")
-        yield {"type": "tick"}
-    text = "".join(reply).strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I)
-    note = json.loads(text)
+    for attempt in range(2):
+        instruction = prompt if not attempt else (prompt + "\n\nYour previous response was incomplete or invalid. "
+                                                  "Return only complete, valid JSON; keep the note concise.")
+        reply, cut_off = [], False
+        for chunk in _stream(model, [{"role": "user", "content": instruction}], None, think_setting(model, caps),
+                             {"num_ctx": 32768, "num_predict": 2048 if not attempt else 4096, "temperature": 0.3}):
+            reply.append(chunk.get("message", {}).get("content") or "")
+            cut_off = cut_off or chunk.get("done_reason") == "length"
+            yield {"type": "tick"}
+        if cut_off:
+            if not attempt:
+                continue
+            raise ValueError("campaign note response was cut off")
+        text = "".join(reply).strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.I)
+        try:
+            note = json.loads(text)
+            break
+        except json.JSONDecodeError:
+            if attempt:
+                raise
     if note is None:
         yield {"type": "campaign_note_unchanged"}
         return

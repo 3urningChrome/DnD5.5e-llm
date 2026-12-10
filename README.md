@@ -63,8 +63,9 @@ events, decisions, characters, places or house rules you state or accept. It ski
 anything already recorded. Organic saves are quiet apart from a "Saved campaign note" line below the answer. You can
 also ask it explicitly to save a fact or update the campaign, or to save part of its preceding answer. Notes are new
 session records with generated titles; DM-view notes are DM-only and player-view notes are player-visible. This costs one
-extra short model call per campaign answer. Check and edit saved records in **Campaigns**. This is separate from the
-global Memory setting.
+extra model call per campaign answer, with one retry if its response is incomplete or invalid JSON. If saving still
+fails, add the note manually in **Campaigns**. Check and edit saved records there. This is separate from the global
+Memory setting.
 
 ## Building
 

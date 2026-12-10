@@ -344,6 +344,47 @@ class CampaignServerTests(unittest.TestCase):
         with server.campaign_store() as store:
             self.assertEqual(store.list_records(campaign, role="dm"), [])
 
+    def test_incomplete_note_response_is_retried_before_saving(self):
+        campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
+
+        def fake_chat(model, lib, messages, **kwargs):
+            yield {"type": "done", "answer": "Understood."}
+
+        for first in (
+            {"message": {"content": '{"title": "Inn", "notes": "Unterminated'}},
+            {"message": {"content": '{"title": "Inn", "notes": "Partial"}'}, "done_reason": "length"},
+        ):
+            calls = []
+
+            def fake_stream(model, messages, tools, think, options):
+                calls.append((messages[0]["content"], options["num_predict"]))
+                if len(calls) == 1:
+                    yield first
+                else:
+                    yield {"message": {"content": '{"title": "Inn", "notes": "Named the Blue Dragon."}'}}
+
+            with self.subTest(first=first), \
+                 patch.object(server, "model_caps", return_value=set()), \
+                 patch.object(server, "library", return_value=None), \
+                 patch.object(server, "chat_events", side_effect=fake_chat), \
+                 patch.object(core, "_stream", side_effect=fake_stream):
+                with self.request("/api/chat", {"model": "model", "message": "Save the inn to campaign notes",
+                                                "campaign_id": campaign, "role": "dm"}) as response:
+                    self.assertIn("campaign_note_saved", response.read().decode())
+                self.assertEqual([call[1] for call in calls], [2048, 4096])
+                self.assertIn("incomplete or invalid", calls[1][0])
+
+        with server.campaign_store() as store:
+            records = store.list_records(campaign, role="dm")
+        self.assertEqual([r["data"]["notes"] for r in records],
+                         ["Named the Blue Dragon.", "Named the Blue Dragon."])
+
+    def test_repeated_cutoff_does_not_save_partial_note(self):
+        with patch.object(core, "_stream", side_effect=lambda *args: iter([
+                {"message": {"content": '{"title": "Inn", "notes": "Partial"}'}, "done_reason": "length"}])):
+            with self.assertRaisesRegex(ValueError, "response was cut off"):
+                list(core.campaign_note_check("model", "Save the inn", "", None, set()))
+
     def test_requested_current_answer_and_failed_save(self):
         campaign = self.post("/api/campaign/create", {"name": "First", "role": "dm"})["id"]
         prompts = []
