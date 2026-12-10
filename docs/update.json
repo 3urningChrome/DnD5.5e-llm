@@ -1,12 +1,12 @@
 {
- "version": "0.5.6",
+ "version": "0.5.7",
  "date": "2026-12-10",
  "notes": [
-  "DnD Rules Assistant 0.5.6"
+  "DnD Rules Assistant 0.5.7"
  ],
  "windows": {
-  "url": "https://github.com/3urningChrome/DnD5.5e-llm/releases/download/v0.5.6/DnD-Rules-Assistant-windows.zip",
-  "bytes": 27206758,
-  "sha256": "ed80336d68ff022c17a7657977d5703fbd061c47130e8fa8fd55e465d807be03"
+  "url": "https://github.com/3urningChrome/DnD5.5e-llm/releases/download/v0.5.7/DnD-Rules-Assistant-windows.zip",
+  "bytes": 27206845,
+  "sha256": "3afeb9ec71ec999850057c0524f63e499a43f3bd4794fdcfb7fc293f33f85213"
  }
 }
