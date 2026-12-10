@@ -44,36 +44,24 @@ never auto-approves. If the approval service or provider is unavailable, the sea
 
 ## Campaigns and journals
 
-Use **Campaigns** to create local campaigns and keep world entries, house rules and session journals. DM-only records
-are excluded from player-view searches, exports and chat context. The view is a spoiler control, not authentication:
-anyone with access to this computer can switch views or read the database. Players can edit player-visible session
-records; DMs can manage all records.
+Use **Campaigns** to create local campaigns. Each campaign has:
 
-To turn an AI answer into a draft, select a campaign and view, ask a question, then enter a record title in Campaigns
-and choose **Propose last AI answer**. Review and approve it before it becomes canon. Conflicting edits prevent approval
-or undo rather than silently overwriting changes. Export a campaign backup and import it as a new campaign.
+- **Campaign notes**: one note per category (people, places and countries, factions and organisations, items, events
+  and session log, plot threads, house rules). The AI adds to these, and you can edit them at any time.
+- **Your notes**: free-form notes with a title. The AI reads them but never changes them.
 
-Campaign chats use visible campaign records and all installed library sources, including unofficial ones. They exclude
-global Memory and Your files because those have no campaign visibility labels. Each campaign question starts a fresh
-model context; save relevant facts in records for later questions. If the rules pack is unavailable, use a non-campaign
-chat with permitted imports for source-backed rules lookup.
+Campaign chats use the campaign's notes and all installed library sources, including unofficial ones. They exclude
+global Memory and Your files. Each campaign question starts a fresh model context. If the rules pack is unavailable,
+use a non-campaign chat with permitted imports for source-backed rules lookup.
 
-In a selected campaign, the assistant updates the campaign on its own when an exchange contains durable facts, such as
-events, decisions, characters, places or house rules you state or accept. It skips rules questions, speculation and
-anything already recorded. Organic saves are quiet apart from a "Saved campaign note" line below the answer. You can
-also ask it explicitly to save a fact or update the campaign, or to save part of its preceding answer. Notes are new
-session records with generated titles; DM-view notes are DM-only and player-view notes are player-visible. This costs one
-extra model call per campaign answer, with one retry if its response is incomplete or invalid JSON. If saving still
-fails, add the note manually in **Campaigns**. Check and edit saved records there. This is separate from the global
-Memory setting.
+When an exchange affects the campaign (events, decisions, or people, places, items, plot threads and house rules you
+state or accept), the assistant rewrites it as a short note and shows it under the answer with the category it belongs
+to. Nothing is saved until you choose **Add to campaign**; you can edit the text first or dismiss it. It stays quiet
+for rules questions, speculation and anything already in the notes. You can also ask it explicitly to note something.
+This costs one extra model call per campaign answer, with one retry if its response is incomplete or invalid JSON.
 
-In **Campaigns**, choose **Suggest tidy notes** to have the selected model propose merges of related records.
-Review the original and consolidated text, select the suggestions you want, and apply them. Review AI output for lost
-or incorrect details; nothing changes until you apply it. Merges keep type, visibility and origin separate. Players
-can tidy only player-visible session records. Records with additional structured data or oversized notes are skipped,
-and large collections are processed in batches, so related notes in different batches may not be merged. Applied
-updates and deletions appear under **Proposed changes** and can be undone individually unless subsequently edited.
-Export a DM backup before tidying if you want a complete restore point.
+Export a campaign backup and import it as a new campaign. Campaigns created by earlier versions keep their names, but
+their old records, proposals and DM/player views are discarded.
 
 ## Building
 

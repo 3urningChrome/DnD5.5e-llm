@@ -880,7 +880,6 @@ async function requestWebApproval(ev, signal) {
 function newChat() {
   if (busy) busy.abort();
   conversation = null;
-  lastCampaignAnswer = null;
   for (const m of [...els.messages.querySelectorAll(".msg")]) m.remove();
   els.welcome.hidden = false;
   if (!els.reader.hidden) hideReader();  // the article belonged to the old chat
@@ -911,7 +910,6 @@ async function ask(text) {
   els.composerNote.hidden = true;
   const model = currentModel;
   const chatScope = { ...campaignScope };
-  lastCampaignAnswer = null;
   const firstLoad = !isLoaded(model);
   els.welcome.hidden = true;
   addMessage("user", `<div class="bubble">${esc(text)}</div>`);
@@ -1043,19 +1041,19 @@ async function ask(text) {
       else if (ev.type === "memory") changes.push(showRemembered(remembered, ev));
       else if (ev.type === "memory_failed") memoryNote(remembered, "Couldn't update memory this time.");
       else if (ev.type === "memory_unchanged") memoryNote(remembered, "Memory didn't change. You can edit it yourself:", true);
-      else if (ev.type === "campaign_note_check") memoryChecking(msg, true, "Saving campaign note…");
-      else if (ev.type === "campaign_note_saved") {
+      else if (ev.type === "campaign_note_check") memoryChecking(msg, true, "Checking for a campaign note…");
+      else if (ev.type === "campaign_note_suggestion") {
         memoryChecking(msg, false);
-        memoryNote(remembered, `Saved campaign note: ${ev.title}.`);
-        announce(`Saved campaign note: ${ev.title}.`);
+        showCampaignSuggestion(remembered, ev, chatScope.campaign_id);
+        announce(`Suggested a campaign note for ${ev.label}.`);
       } else if (ev.type === "campaign_note_unchanged") {
         memoryChecking(msg, false);
-        memoryNote(remembered, "No campaign note saved. Specify what you want to add to the campaign notes.");
+        memoryNote(remembered, "Nothing to add to the campaign notes. Say what you want added, or add it in Campaigns.");
       } else if (ev.type === "campaign_note_failed") {
         memoryChecking(msg, false);
-        memoryNote(remembered, "Couldn't save the campaign note. Try again or add it in Campaigns.");
+        memoryNote(remembered, "Couldn't suggest a campaign note. Try again or add it in Campaigns.");
       } else if (ev.type === "campaign_note_incomplete") {
-        memoryNote(remembered, "No campaign note was saved because the answer didn't finish.");
+        memoryNote(remembered, "No campaign note was suggested because the answer didn't finish.");
       }
       else if (ev.type === "web_approval") {
         const approved = await requestWebApproval(ev, busy.signal);
@@ -1071,7 +1069,7 @@ async function ask(text) {
         answer += ev.text;
         if (!queued) { queued = true; requestAnimationFrame(render); }
       } else if (ev.type === "error" && answered) {
-        memoryNote(remembered, chatScope.campaign_id ? "Couldn't save the campaign note this time."
+        memoryNote(remembered, chatScope.campaign_id ? "Couldn't suggest a campaign note this time."
           : "Couldn't update memory this time.");  // the answer itself is fine
       } else if (ev.type === "error") {
         failed = true;
@@ -1083,10 +1081,6 @@ async function ask(text) {
         thinkSetting = ev.think;  // whether it was asked to reason first, for when it didn't
         reasonStatus(true);  // its reasoning for the answer is complete (the memory step's isn't shown)
         answer = ev.unfinished ? ev.answer || "" : ev.answer || answer;  // unfinished: what streamed isn't an answer
-        if (chatScope.campaign_id && !ev.unfinished && !ev.cut_off && answer
-            && chatScope.campaign_id === campaignScope.campaign_id && chatScope.role === campaignScope.role) {
-          lastCampaignAnswer = { ...chatScope, answer };
-        }
         render();
         showSources(sourcesEl, ev);
         const secs = Math.round((Date.now() - started) / 1000);
@@ -1116,7 +1110,7 @@ async function ask(text) {
     else if (err.name === "AbortError" && answered) {
       failed = false;
       if (remembered.querySelector(".memory-checking")) memoryNote(remembered, chatScope.campaign_id
-        ? "Stopped saving the campaign note. Check Campaigns for any saved record."
+        ? "Stopped checking for a campaign note."
         : "Stopped updating memory. Anything it already saved is in Memory.", !chatScope.campaign_id);
     } else if (err.name === "AbortError") { meta.textContent = "Stopped."; stopped = true; }
     else { meta.textContent = `Couldn't get an answer: ${err.message || err}`; meta.classList.add("error"); }

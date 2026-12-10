@@ -72,7 +72,10 @@ select, .ghost {
 .ghost.icon { padding: 4px 10px; }
 .campaign-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin: 10px 0; }
 .campaign-row label { display: grid; gap: 4px; }
-#campaign-record-form textarea { width: 100%; }
+#campaign-human-form textarea, #campaign-categories textarea { width: 100%; }
+#campaign-categories details { margin: 8px 0; }
+.campaign-suggestion { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; }
+.campaign-suggestion textarea { width: 100%; margin: 6px 0; }
 .campaign-list { list-style: none; padding: 0; }
 .campaign-list li { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 8px 0; }
 .campaign-list pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18em; overflow-y: auto; }

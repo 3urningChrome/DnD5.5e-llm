@@ -108,12 +108,11 @@
     <h2 id="campaign-title">Campaigns</h2>
     <button id="campaign-close" class="ghost icon" type="button" aria-label="Close">✕</button>
   </div>
-  <p class="meta">Views reduce spoilers but do not protect files from someone using this computer.
-    Campaign chats use visible campaign records and all installed library sources, not Your files or global Memory.
+  <p class="meta">Campaign chats use these notes and all installed library sources, not Your files or global Memory.
+    When something affects the campaign, the AI suggests a short note you can add with <strong>Add to campaign</strong>.
     Each question starts a new AI context.</p>
   <div class="campaign-row">
     <label>Campaign <select id="campaign-select"></select></label>
-    <label>View <select id="campaign-role"><option value="dm">DM</option><option value="player">Player</option></select></label>
   </div>
   <div class="campaign-row">
     <label>New campaign <input id="campaign-name" maxlength="200"></label>
@@ -123,33 +122,22 @@
   </div>
   <p id="campaign-status" role="status" aria-live="polite"></p>
   <section id="campaign-content" hidden>
-    <h3>World and journal records</h3>
-    <label>Search records <input id="campaign-search" type="search"></label>
-    <ul id="campaign-records" class="campaign-list"></ul>
-    <h3>Tidy notes</h3>
-    <p class="meta">Ask the AI to suggest merges, then select the suggestions to apply. Review the originals and
-      consolidated notes carefully; the AI can make mistakes. Types and visibility are kept separate.</p>
-    <button id="campaign-tidy" class="ghost" type="button">Suggest tidy notes</button>
-    <ul id="campaign-tidy-suggestions" class="campaign-list"></ul>
-    <button id="campaign-tidy-apply" class="ghost" type="button" hidden>Apply selected suggestions</button>
-    <form id="campaign-record-form">
-      <h4 id="campaign-form-title">New record</h4>
+    <h3>Campaign notes</h3>
+    <p class="meta">One note per category. The AI adds to these; you can edit them any time.</p>
+    <div id="campaign-categories"></div>
+    <h3>Your notes</h3>
+    <p class="meta">Free-form notes of your own. The AI reads them but never changes them.</p>
+    <ul id="campaign-human" class="campaign-list"></ul>
+    <form id="campaign-human-form">
+      <h4 id="campaign-form-title">New note</h4>
+      <label>Title <input id="campaign-human-title" maxlength="200" required></label>
+      <label for="campaign-human-body">Note</label>
+      <textarea id="campaign-human-body" rows="5"></textarea>
       <div class="campaign-row">
-        <label>Type <select id="campaign-kind"><option value="entity">World entry</option><option value="session">Session / journal</option><option value="house_rule">House rule</option></select></label>
-        <label>Visibility <select id="campaign-visibility"><option value="dm">DM only</option><option value="player">Player visible</option></select></label>
-        <label>Title <input id="campaign-record-title" maxlength="200" required></label>
-      </div>
-      <label for="campaign-record-notes">Notes</label>
-      <textarea id="campaign-record-notes" rows="5"></textarea>
-      <div class="campaign-row">
-        <button class="primary" type="submit">Save record</button>
-        <button id="campaign-record-reset" class="ghost" type="button">New record</button>
-        <button id="campaign-propose-answer" class="ghost" type="button">Propose last AI answer</button>
+        <button class="primary" type="submit">Save note</button>
+        <button id="campaign-human-reset" class="ghost" type="button">New note</button>
       </div>
     </form>
-    <h3>Proposed changes</h3>
-    <p class="meta">Proposals are drafts until approved. Changes can be undone if the record has not changed since approval.</p>
-    <ul id="campaign-proposals" class="campaign-list"></ul>
   </section>
 </dialog>
 <dialog id="web-search-dialog" class="dialog" aria-labelledby="web-search-title">
